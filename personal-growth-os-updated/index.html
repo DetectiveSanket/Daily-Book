@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#171b2b">
+<title>Personal Growth OS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div class="app-shell">
+<aside class="sidebar">
+ <a class="brand" href="#" data-view="home"><span class="brand-mark">✳</span><span>Personal Growth<small>YOUR PERSONAL WORKSPACE</small></span></a>
+ <div class="side-label">WORKSPACE</div>
+ <nav class="side-nav">
+  <button class="nav-item active" data-view="home"><span>⌂</span>Home</button>
+  <button class="nav-item" data-view="endnote"><span>▤</span>END Note</button>
+  <button class="nav-item" data-view="learning"><span>✧</span>Learning / Explore</button>
+  <button class="nav-item" data-view="inbox"><span>⇣</span>Inbox <i class="count" id="inboxCount">0</i></button>
+  <button class="nav-item" data-view="milestones"><span>⚑</span>Milestones</button>
+ </nav>
+ <div class="side-label">INSIGHTS</div>
+ <nav class="side-nav"><button class="nav-item" data-view="analytics"><span>▥</span>Analytics</button><button class="nav-item" data-view="reports"><span>▧</span>Reports</button></nav>
+ <div class="sidebar-bottom">
+  <button class="nav-item" data-view="search"><span>⌕</span>Search everything</button>
+  <button class="nav-item" data-view="notifications"><span>♧</span>Reminders <i class="count" id="reminderCount">0</i></button>
+  <button class="nav-item" data-view="settings"><span>⚙</span>Settings & backup</button>
+  <div class="profile"><div class="avatar">S</div><div><b>My workspace</b><small>Personal account</small></div><span class="dots">•••</span></div>
+ </div>
+</aside>
+<main class="main">
+ <header class="topbar"><div class="mobile-brand"><span class="brand-mark">✳</span> Personal Growth OS</div><div class="breadcrumb"><span>Workspace</span><b>/</b><strong id="breadcrumb">Home</strong></div><div class="top-actions"><button class="icon-btn" id="globalSearchBtn" title="Search">⌕</button><button class="icon-btn" id="themeToggle" title="Toggle theme">☾</button><button class="icon-btn capture-top" id="quickCaptureTop" title="Quick capture">＋</button><button class="avatar small-avatar">S</button></div></header>
+ <section class="page active" id="view-home">
+  <div class="welcome-row"><div><div class="eyebrow" id="todayLabel"></div><h1>Make today count<span class="spark">✦</span></h1><p class="muted">A little progress each day adds up to big results.</p></div><div class="welcome-actions"><button class="secondary-btn" data-view="endnote">Open END Note ↗</button><button class="primary-btn" id="homeAddTask">＋ Add task</button></div></div>
+  <div class="dashboard-grid">
+   <aside class="left-rail">
+    <div class="panel calendar-panel"><div class="panel-heading"><div><span class="eyebrow">CALENDAR</span><h3 id="calendarMonth">Month 2026</h3></div><div class="calendar-arrows"><button id="prevMonth">‹</button><button id="nextMonth">›</button></div></div><div class="calendar-weekdays"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div><div class="calendar-days" id="calendarDays"></div><button class="today-btn" id="calendarToday">◎ Today</button></div>
+    <div class="panel categories-panel"><div class="panel-heading"><span class="eyebrow">CATEGORIES</span><button class="mini-plus" id="addCategory">＋</button></div><div id="categoryList"></div></div>
+   </aside>
+   <div class="dashboard-center">
+    <div class="stat-grid four-stats">
+     <article class="stat-card"><div class="stat-icon lavender">▤</div><strong id="statToday">0</strong><span>Today's tasks</span></article>
+     <article class="stat-card"><div class="stat-icon mint">✓</div><strong id="statDone">0</strong><span>Completed</span></article>
+     <article class="stat-card"><div class="stat-icon amber">♨</div><strong id="statStreak">0</strong><span>Day streak</span></article>
+     <article class="stat-card"><div class="stat-icon gold">🏆</div><strong id="statRate">0%</strong><span>All-time rate</span></article>
+    </div>
+    <div class="today-heading"><div><h2 id="selectedDateHeading"></h2><p class="muted" id="dailyPrompt">Ready to be productive? Add your first task below.</p></div><div class="ring-wrap"><div class="progress-ring" id="progressRing"><span id="progressPercent">0%</span></div></div></div>
+    <div class="panel task-manager"><div class="toolbar"><input id="taskSearch" class="search-input" placeholder="⌕  Search tasks..."><select id="taskCategoryFilter"><option value="all">All categories</option></select></div><form id="quickTaskForm" class="quick-task-form"><input id="quickTaskTitle" placeholder="✨ What will you accomplish?" required><select id="quickTaskPriority"><option>Medium</option><option>High</option><option>Low</option></select><select id="quickTaskCategory"><option value="General">General</option></select><button class="primary-btn">＋ Add Task</button></form><div id="dashboardTasks" class="task-list"></div><div class="task-footer"><span class="muted small" id="taskCountText">0 tasks</span><button class="text-btn" data-view="endnote">Open full daily plan →</button></div></div>
+    <div class="panel daily-log-teaser"><div class="panel-heading"><div><h3>Your End of Day note</h3><p class="muted">A daily diary for everything that happened — planned and unplanned.</p></div><button class="secondary-btn" data-view="endnote">Open diary ↗</button></div><div class="log-preview" id="homeLogPreview">No activities recorded yet. Your day is still yours to write.</div></div>
+   </div>
+   <aside class="right-rail">
+    <div class="panel weekly-panel"><div class="panel-heading"><span class="eyebrow">▥ WEEKLY ACTIVITY</span><select id="weeklyRange"><option value="current">This week</option><option value="previous">Last week</option></select></div><div class="weekly-chart" id="weeklyChart"></div><div class="chart-legend"><span><i class="legend-done"></i> Done</span><span><i class="legend-pending"></i> Pending</span></div></div>
+    <div class="panel alltime-panel"><div class="panel-heading"><span class="eyebrow">♨ ALL-TIME STATS</span></div><div class="metric-row"><span>Total tasks</span><b id="allTasks">0</b></div><div class="metric-row"><span>Completed</span><b class="positive" id="allDone">0</b></div><div class="metric-row"><span>Active days</span><b id="activeDays">0</b></div><div class="metric-row"><span>Completion rate</span><b class="warning" id="allRate">0%</b></div><div class="metric-row"><span>Learning items</span><b id="allLearning">0</b></div></div>
+    <div class="panel tips-panel"><div class="panel-heading"><span class="eyebrow">▣ QUICK TIPS</span></div><ul><li>Click the circle to complete a task.</li><li>Use the END Note to capture the whole day, not just planned tasks.</li><li>Move unfinished work to tomorrow without losing its history.</li><li>Capture new ideas in Inbox and organize them later.</li></ul></div>
+   </aside>
+  </div>
+ </section>
+
+ <section class="page" id="view-endnote">
+  <div class="page-title-row"><div><div class="eyebrow">YOUR PERSONAL DAILY DIARY</div><h1>END Note</h1><p class="muted">A quiet 10–15 minute space to remember what your day looked like.</p></div><div class="welcome-actions"><input type="date" id="entryDate" class="date-input"><button class="primary-btn" id="saveDay">Save daily note ✓</button></div></div>
+  <div class="day-banner"><div><span class="pill light-pill">YOUR DAILY NOTE</span><h2 id="endNoteDate"></h2><p id="daySloganPreview">“Small progress every day creates big results.”</p></div><div class="day-symbol">✳</div></div>
+  <div class="end-tabs diary-tabs"><button class="tab active" data-endtab="plan">Today's Plan</button><button class="tab" data-endtab="endday">End of Day</button><button class="tab" data-endtab="archive">All End Notes</button></div>
+
+  <div class="end-panel active" id="end-plan">
+    <div class="section-heading"><div><h2>What do you intend to do today?</h2><p class="muted">Planning is optional. Your diary later records what actually happened, including unplanned activities.</p></div><button class="secondary-btn" id="endAddTask">＋ Add planned task</button></div>
+    <div class="end-layout"><div class="panel"><div class="panel-heading"><h3>Today's planned tasks</h3><span class="soft-badge" id="plannedSummary">0 planned</span></div><div id="plannedTasks" class="task-list"></div></div><div class="panel focus-panel"><span class="eyebrow">TOMORROW'S FOCUS</span><h3>Choose your next priorities</h3><p class="muted small">Pick up to three tasks to put first tomorrow.</p><div id="tomorrowFocusList"></div><button class="text-btn" id="focusAddBtn">＋ Add focus task</button></div></div>
+    <div class="panel carry-panel-full"><div class="panel-heading"><div><h3>Carried forward from previous days</h3><p class="muted">Unfinished planned tasks retain their original date and history.</p></div><span class="soft-badge">Automatic</span></div><div id="carryForwardList" class="task-list"></div></div>
+    <div class="end-next-hint"><span>✦</span><div><b>At the end of the day, come back here.</b><p class="muted">Open <strong>End of Day</strong> to write your diary entry — it is not limited to the tasks above.</p></div><button class="secondary-btn" data-open-endday>Write End of Day note →</button></div>
+  </div>
+
+  <div class="end-panel" id="end-endday">
+    <div class="diary-intro"><div><span class="eyebrow">YOUR DAY, IN YOUR WORDS</span><h2>Take a moment to close the day.</h2><p class="muted">Write freely. Add planned and unplanned things, small wins, unfinished work, learning, and memories.</p></div><span class="diary-stamp">✎</span></div>
+    <div class="diary-identity panel">
+      <div class="diary-field"><label class="field-label" for="dailyTitle">Give this day a title</label><input id="dailyTitle" class="diary-title-input" maxlength="100" placeholder="E.g. A productive day at work"></div>
+      <div class="diary-field"><label class="field-label" for="dailySlogan">Daily slogan / quote</label><input id="dailySlogan" class="diary-slogan-input" maxlength="180" placeholder="A little reminder for this day..."><small class="muted">A suggestion is added automatically. You can change it.</small></div>
+      <div class="diary-field"><label class="field-label" for="daySummary">Overall summary of my day</label><textarea id="daySummary" placeholder="If someone asked how your day went, what would you tell them? Write the overall story here..."></textarea></div>
+    </div>
+
+    <div class="diary-section-heading"><div><span class="section-number">01</span><div><h3>What did I do today?</h3><p class="muted">List everything that actually happened — planned or unplanned.</p></div></div><button class="primary-btn" id="addActivity">＋ Add activity</button></div>
+    <div class="activity-summary-grid diary-kpis"><div class="activity-kpi"><b id="activityTotal">0</b><span>Total activities</span></div><div class="activity-kpi"><b id="activityCompleted" class="positive">0</b><span>Completed</span></div><div class="activity-kpi"><b id="activityInProgress" class="info-number">0</b><span>In progress</span></div><div class="activity-kpi"><b id="activityPending" class="warning">0</b><span>Pending</span></div><div class="activity-kpi"><b id="activityMoved">0</b><span>To tomorrow</span></div></div>
+    <div class="panel diary-activity-panel"><div class="panel-heading"><div><h3>Daily activity list</h3><p class="muted">Each item can be edited or assigned an outcome.</p></div><div class="filter-pills"><button class="filter-pill active" data-activityfilter="all">All</button><button class="filter-pill" data-activityfilter="Planned">Planned</button><button class="filter-pill" data-activityfilter="Unplanned">Unplanned</button></div></div><div id="activityList" class="activity-list"></div></div>
+
+    <div class="diary-two-col">
+      <div class="panel"><div class="diary-section-title"><span class="section-number">02</span><div><h3>What had I planned?</h3><p class="muted">Your plan for this date, for comparison with the day that actually happened.</p></div></div><div id="plannedActivityList" class="task-list"></div></div>
+      <div class="panel"><div class="diary-section-title"><span class="section-number">03</span><div><h3>What is still in progress?</h3><p class="muted">Things started but not finished yet.</p></div></div><div id="inProgressActivityList" class="task-list"></div></div>
+    </div>
+    <div class="diary-two-col">
+      <div class="panel"><div class="diary-section-title"><span class="section-number">04</span><div><h3>What am I postponing?</h3><p class="muted">Choose “Move to tomorrow” on an activity to carry it forward.</p></div></div><div id="reflectionCarryList" class="task-list"></div></div>
+      <div class="panel"><div class="diary-section-title"><span class="section-number">05</span><div><h3>What did I learn?</h3><p class="muted">Concepts, discoveries, observations or lessons from today.</p></div></div><textarea id="dayLearned" placeholder="What did I learn or discover today?"></textarea><label class="field-label spaced" for="dayUnderstood">What did I understand better?</label><textarea id="dayUnderstood" placeholder="Explain what became clearer to you..."></textarea></div>
+    </div>
+    <div class="diary-two-col">
+      <div class="panel"><div class="diary-section-title"><span class="section-number">06</span><div><h3>How was my day?</h3><p class="muted">Choose a feeling and add any final thoughts.</p></div></div><div class="mood-picker" id="moodPicker"><button data-mood="1">😞<small>Rough</small></button><button data-mood="2">😕<small>Low</small></button><button data-mood="3">😐<small>Okay</small></button><button data-mood="4">🙂<small>Good</small></button><button data-mood="5">😄<small>Great</small></button></div><label class="field-label spaced" for="dayChallenge">Anything difficult or worth remembering?</label><textarea id="dayChallenge" placeholder="A challenge, an unexpected moment, or something you want to remember..."></textarea></div>
+      <div class="panel"><div class="diary-section-title"><span class="section-number">07</span><div><h3>Photos & memories</h3><p class="muted">Attach a few images that help you remember the day.</p></div></div><label class="photo-upload" for="dayPhotos"><span>＋</span><b>Add photos</b><small>JPG, PNG or WebP · up to 5 images per day</small><input id="dayPhotos" type="file" accept="image/*" multiple></label><div id="photoGallery" class="photo-gallery"></div></div>
+    </div>
+    <div class="panel diary-tomorrow-panel"><div class="diary-section-title"><span class="section-number">08</span><div><h3>What do I want to do tomorrow?</h3><p class="muted">Capture your intentions. Selected carried-forward items will also appear below.</p></div></div><textarea id="tomorrowPlan" placeholder="Tomorrow, I want to focus on..."></textarea><div class="tomorrow-carry"><b>Moving to tomorrow</b><div id="enddayCarryList" class="task-list"></div></div></div>
+    <div class="diary-save-row"><span class="muted small" id="noteSavedStatus">Your changes save automatically in this browser.</span><button class="primary-btn" id="saveReflection">Save End of Day note ✓</button></div>
+  </div>
+
+  <div class="end-panel" id="end-archive">
+    <div class="section-heading"><div><h2>All End Notes</h2><p class="muted">Your diary, one day at a time. Open any date to revisit or edit it.</p></div><span class="soft-badge" id="archiveCount">0 notes</span></div>
+    <div class="archive-toolbar"><input id="archiveSearch" class="search-input" placeholder="⌕ Search titles, dates, summaries and activities..."><select id="archiveMonth"><option value="all">All months</option></select></div>
+    <div id="archiveGrid" class="archive-grid"></div>
+  </div>
+ </section>
+
+ <section class="page" id="view-learning"><div class="page-title-row"><div><div class="eyebrow">GROW YOUR KNOWLEDGE</div><h1>Learning & Exploration</h1><p class="muted">Capture curiosity, structure your learning, and keep what you discover.</p></div><button class="primary-btn" id="addLearning">＋ New learning item</button></div><div class="learning-top-grid"><div class="learning-banner"><span class="pill light-pill">STAY CURIOUS</span><h2>Follow the questions<br>that move you forward.</h2><p>Not every idea needs a plan today. Capture it first; organize it when you're ready.</p><button class="hero-link" id="learningQuickCapture">✧ Quick explore →</button></div><div class="panel learning-stats"><div class="metric-row"><span>Total topics</span><b id="learningTotal">0</b></div><div class="metric-row"><span>In progress</span><b id="learningProgress">0</b></div><div class="metric-row"><span>Completed</span><b class="positive" id="learningDone">0</b></div></div></div><div class="section-heading"><div><h2>Your learning domains</h2><p class="muted">Choose a domain to filter the learning cards.</p></div><button class="secondary-btn" id="addDomain">＋ Add domain</button></div><div id="domainChips" class="domain-chips"></div><div class="section-heading"><div><h2>Learning cards</h2><p class="muted">Each item has its own progress and learning journal.</p></div><select id="learningStatusFilter"><option value="all">All statuses</option><option>Pending</option><option>In Progress</option><option>Completed</option><option>On Hold</option></select></div><div id="learningGrid" class="learning-grid"></div></section>
+
+ <section class="page" id="view-inbox"><div class="page-title-row"><div><div class="eyebrow">CAPTURE NOW · ORGANIZE LATER</div><h1>Inbox</h1><p class="muted">A landing place for thoughts, tasks and learning ideas.</p></div><button class="primary-btn" id="inboxCapture">＋ Quick capture</button></div><div class="inbox-intro panel"><div class="inbox-icon">✧</div><div><h3>Don't lose a good thought.</h3><p class="muted">Capture first. Choose the right home for it when you have a moment.</p></div></div><div id="inboxList" class="inbox-list"></div></section>
+
+ <section class="page" id="view-milestones"><div class="page-title-row"><div><div class="eyebrow">YOUR BIGGER DIRECTION</div><h1>Personal Milestones</h1><p class="muted">Connect small actions to goals that matter to you.</p></div><button class="primary-btn" id="addMilestone">＋ Add milestone</button></div><div class="milestone-summary" id="milestoneSummary"></div><div id="milestoneGrid" class="milestone-grid"></div></section>
+
+ <section class="page" id="view-analytics"><div class="page-title-row"><div><div class="eyebrow">MEASURE WHAT MATTERS</div><h1>Analytics</h1><p class="muted">See consistency, workload, learning and progress over time.</p></div><select id="analyticsPeriod"><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select></div><div class="analytics-kpis" id="analyticsKpis"></div><div class="analytics-grid"><div class="panel"><div class="panel-heading"><h3>Task activity</h3><span class="muted small">Completed vs pending</span></div><div class="large-chart" id="analyticsChart"></div></div><div class="panel"><div class="panel-heading"><h3>Activity breakdown</h3></div><div id="activityBreakdown"></div></div><div class="panel"><div class="panel-heading"><h3>Learning progress</h3></div><div id="learningBreakdown"></div></div><div class="panel"><div class="panel-heading"><h3>Postponement watch</h3></div><div id="postponementBreakdown"></div></div></div></section>
+
+ <section class="page" id="view-reports"><div class="page-title-row"><div><div class="eyebrow">YOUR PROGRESS, IN CONTEXT</div><h1>Reports</h1><p class="muted">Readable summaries generated from your saved records.</p></div><div class="welcome-actions"><select id="reportPeriod"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select><button class="primary-btn" id="generateReport">Generate report</button></div></div><div class="panel report-preview" id="reportPreview"><div class="empty-state"><span>▧</span><h3>Your report is ready when you are.</h3><p>Select a period and generate a report from your saved activity.</p></div></div><div class="report-actions"><button class="secondary-btn" id="downloadReport">↓ Download text report</button><button class="secondary-btn" id="printReport">Print / Save as PDF</button></div></section>
+
+ <section class="page" id="view-search"><div class="eyebrow">FIND YOUR HISTORY</div><h1>Search everything</h1><p class="muted">Search tasks, activities, learning notes, milestones and daily summaries.</p><input id="globalSearchInput" class="global-search" placeholder="⌕  Try “API”, “microservices”, or “weekly review”..."><div id="globalSearchResults" class="search-results"></div></section>
+
+ <section class="page" id="view-notifications"><div class="page-title-row"><div><div class="eyebrow">KEEP IMPORTANT THINGS VISIBLE</div><h1>Reminders</h1><p class="muted">Create reminders for your tasks, learning and daily rituals.</p></div><button class="primary-btn" id="addReminder">＋ Add reminder</button></div><div class="notice panel"><b>Prototype note:</b> Reminders are stored locally. Browser notifications can appear while this prototype is open and permission is granted; this is not a background push-notification service.</div><div id="reminderList" class="reminder-list"></div></section>
+
+ <section class="page" id="view-more"><div class="eyebrow">YOUR WORKSPACE</div><h1>More</h1><p class="muted">Open the other spaces and tools in Personal Growth OS.</p><div class="more-grid"><button class="panel more-link" data-view="inbox"><span>⇣</span><b>Inbox</b><small>Captured ideas and notes</small></button><button class="panel more-link" data-view="milestones"><span>⚑</span><b>Milestones</b><small>Your longer-term goals</small></button><button class="panel more-link" data-view="reports"><span>▧</span><b>Reports</b><small>Daily, weekly and monthly reviews</small></button><button class="panel more-link" data-view="search"><span>⌕</span><b>Search everything</b><small>Find any saved record</small></button><button class="panel more-link" data-view="notifications"><span>♧</span><b>Reminders</b><small>Important dates and rituals</small></button><button class="panel more-link" data-view="settings"><span>⚙</span><b>Settings & backup</b><small>Theme, export and restore</small></button></div></section>
+ <section class="page" id="view-settings"><div class="eyebrow">MAKE IT YOURS</div><h1>Settings & Data</h1><p class="muted">Personalize your workspace and keep your records safe.</p><div class="settings-grid"><div class="panel"><h3>Appearance</h3><p class="muted small">Choose your preferred color theme.</p><div class="theme-options"><button data-theme-choice="light">☀ Light</button><button data-theme-choice="dark">☾ Dark</button><button data-theme-choice="system">◐ System</button></div></div><div class="panel"><h3>Backup & restore</h3><p class="muted small">Download all prototype records or restore a previous JSON backup.</p><div class="settings-actions"><button class="secondary-btn" id="exportBackup">↓ Export full backup</button><label class="secondary-btn file-label">↑ Restore backup<input type="file" id="restoreBackup" accept="application/json"></label></div></div><div class="panel"><h3>Data management</h3><p class="muted small">Clear demo data and return the prototype to its starting state.</p><button class="secondary-btn danger-btn" id="resetApp">Reset prototype data</button></div><div class="panel"><h3>About this prototype</h3><p class="muted small">A local, clickable UI/UX prototype. Records are stored in this browser only; no account or backend is connected.</p><span class="soft-badge">Personal Growth OS · UI Prototype</span></div></div></section>
+</main>
+</div>
+<nav class="mobile-nav"><button class="active" data-view="home"><span>⌂</span><small>Home</small></button><button data-view="endnote"><span>▤</span><small>END Note</small></button><button class="capture-nav" id="mobileCapture"><span>＋</span><small>Capture</small></button><button data-view="learning"><span>✧</span><small>Learn</small></button><button data-view="analytics"><span>▥</span><small>Insights</small></button><button data-view="more"><span>•••</span><small>More</small></button></nav>
+
+<div class="modal-backdrop" id="modalBackdrop"><div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><div><span class="eyebrow" id="modalEyebrow">QUICK ACTION</span><h2 id="modalTitle">Add item</h2></div><button class="close-btn" id="modalClose">×</button></div><form id="modalForm"><div id="modalFields"></div><div class="modal-actions"><button type="button" class="secondary-btn" id="modalCancel">Cancel</button><button class="primary-btn" id="modalSubmit">Save</button></div></form></div></div>
+<div class="toast" id="toast"></div>
+<script src="js/store.js"></script><script src="js/app.js"></script>
+</body></html>

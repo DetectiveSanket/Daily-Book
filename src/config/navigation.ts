@@ -1,0 +1,76 @@
+export interface NavItemConfig {
+  title: string;
+  href: string;
+  icon:
+    | "home"
+    | "notebook-pen"
+    | "graduation-cap"
+    | "inbox"
+    | "flag"
+    | "bar-chart-3"
+    | "file-text"
+    | "settings";
+  description?: string;
+}
+
+export const WORKSPACE_NAV_ITEMS: NavItemConfig[] = [
+  {
+    title: "Home",
+    href: "/home",
+    icon: "home",
+    description: "Daily overview, calendar, and tasks",
+  },
+  {
+    title: "END Note",
+    href: "/end-note",
+    icon: "notebook-pen",
+    description: "Today's Plan, End of Day, and All End Notes",
+  },
+  {
+    title: "Learning",
+    href: "/learning",
+    icon: "graduation-cap",
+    description: "Domains, topics, and learning journal",
+  },
+  {
+    title: "Inbox",
+    href: "/inbox",
+    icon: "inbox",
+    description: "Quick capture before organizing",
+  },
+  {
+    title: "Milestones",
+    href: "/milestones",
+    icon: "flag",
+    description: "Longer-term personal goals",
+  },
+];
+
+export const INSIGHTS_NAV_ITEMS: NavItemConfig[] = [
+  {
+    title: "Analytics",
+    href: "/analytics",
+    icon: "bar-chart-3",
+    description: "Daily, weekly, and monthly trends",
+  },
+  {
+    title: "Reports",
+    href: "/reports",
+    icon: "file-text",
+    description: "Readable periodic reviews and exports",
+  },
+];
+
+export const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
+  ...WORKSPACE_NAV_ITEMS,
+  ...INSIGHTS_NAV_ITEMS,
+];
+
+export const SECONDARY_NAV_ITEMS: NavItemConfig[] = [
+  {
+    title: "Settings",
+    href: "/settings",
+    icon: "settings",
+    description: "Timezone, theme, and account preferences",
+  },
+];
