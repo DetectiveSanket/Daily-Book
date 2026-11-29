@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { WorkspaceShell } from "@/components/layout/workspace-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAuthenticatedUser } from "@/lib/services/auth.service";
-import { ensureProfileForUser } from "@/lib/services/profile.service";
+import { resolveUserProfileSummary } from "@/lib/services/profile.service";
 
 async function AuthenticatedWorkspace({
   children,
@@ -12,21 +12,13 @@ async function AuthenticatedWorkspace({
 }) {
   await connection();
   const user = await requireAuthenticatedUser("/login");
-  const profile = await ensureProfileForUser(user);
-
-  const displayName =
-    profile?.display_name ??
-    (typeof user.user_metadata?.display_name === "string"
-      ? user.user_metadata.display_name
-      : null) ??
-    user.email?.split("@")[0] ??
-    "User";
+  const summary = await resolveUserProfileSummary(user);
 
   const userSummary = {
-    email: user.email ?? "",
-    displayName,
-    avatarUrl: profile?.avatar_url ?? null,
-    timezone: profile?.timezone ?? "Asia/Kolkata",
+    email: summary.email,
+    displayName: summary.displayName,
+    avatarUrl: summary.avatarUrl,
+    timezone: summary.timezone,
   };
 
   return <WorkspaceShell user={userSummary}>{children}</WorkspaceShell>;

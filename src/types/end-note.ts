@@ -1,0 +1,116 @@
+export type DailyNoteMood =
+  | "energized"
+  | "focused"
+  | "calm"
+  | "neutral"
+  | "tired"
+  | "stressed"
+  | "low";
+
+export type DailyNoteLifecycleStatus = "draft" | "in_progress" | "reviewed";
+
+export type ActivityKind = "planned" | "unplanned";
+
+export type ActivityPriority = "low" | "medium" | "high";
+
+export type ActivityStatus =
+  | "pending"
+  | "in_progress"
+  | "completed"
+  | "postponed"
+  | "blocked"
+  | "cancelled";
+
+export interface CustomNoteSection {
+  id: string;
+  title: string;
+  content: string;
+}
+
+export interface DailyNoteRecord {
+  id: string;
+  userId: string;
+  localDate: string; // YYYY-MM-DD
+  timezone: string;
+  title: string;
+  slogan: string;
+  overallSummary: string;
+  accomplishmentsNote: string;
+  pendingNote: string;
+  wentWellNote: string;
+  challengesNote: string;
+  learningNote: string;
+  unplannedNote: string;
+  tomorrowNote: string;
+  mood: DailyNoteMood | null;
+  dayRating: number | null;
+  lifecycleStatus: DailyNoteLifecycleStatus;
+  reviewedAt: string | null;
+  customSections: CustomNoteSection[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DailyActivityRecord {
+  id: string;
+  dailyNoteId: string;
+  taskId: string | null;
+  carriedFromActivityId: string | null;
+  title: string;
+  notes: string;
+  activityKind: ActivityKind;
+  sectionKey: string;
+  scheduledDate: string; // YYYY-MM-DD
+  priority: ActivityPriority;
+  status: ActivityStatus;
+  isFocus: boolean;
+  sortOrder: number;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  // Joined from canonical `tasks` table when taskId is present
+  originalScheduledDate: string | null;
+  postponementCount: number;
+}
+
+export interface EndNoteAttachment {
+  id: string;
+  ownerRecordType: "daily_note" | "daily_activity";
+  ownerRecordId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  storagePath: string;
+  signedUrl: string | null;
+  createdAt: string;
+}
+
+export interface DailyNoteSummaryItem {
+  id: string;
+  localDate: string;
+  title: string;
+  slogan: string;
+  overallSummary: string;
+  learningNote: string;
+  mood: DailyNoteMood | null;
+  dayRating: number | null;
+  lifecycleStatus: DailyNoteLifecycleStatus;
+  plannedCount: number;
+  completedCount: number;
+  pendingCount: number;
+  postponedCount: number;
+  unplannedCount: number;
+  attachmentCount: number;
+  updatedAt: string;
+}
+
+export interface EndNoteWorkspaceSeed {
+  todayDate: string; // User's current local date YYYY-MM-DD
+  selectedDate: string; // Active note date YYYY-MM-DD
+  timezone: string;
+  persistenceReady: boolean;
+  note: DailyNoteRecord | null;
+  activities: DailyActivityRecord[];
+  attachments: EndNoteAttachment[];
+  summaries: DailyNoteSummaryItem[];
+}

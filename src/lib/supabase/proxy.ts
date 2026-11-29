@@ -9,6 +9,7 @@ const PROTECTED_PREFIXES = [
   "/learning",
   "/inbox",
   "/milestones",
+  "/aim-of-year",
   "/analytics",
   "/reports",
   "/settings",

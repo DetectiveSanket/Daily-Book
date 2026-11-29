@@ -1,7 +1,12 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { EndNoteShell } from "@/components/end-note/end-note-shell";
 import { Skeleton } from "@/components/ui/skeleton";
+import { requireAuthenticatedUser } from "@/lib/services/auth.service";
+import { getEndNoteWorkspaceSeed } from "@/lib/services/end-note.service";
+import { resolveUserProfileSummary } from "@/lib/services/profile.service";
+import { getLocalDateInTimezone, isValidIsoDate } from "@/lib/utils/date";
 
 export const metadata: Metadata = {
   title: "END Note | Personal Growth OS",
@@ -10,22 +15,48 @@ export const metadata: Metadata = {
 async function EndNoteContent({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; date?: string }>;
 }) {
+  await connection();
+  const user = await requireAuthenticatedUser("/login");
+  const profile = await resolveUserProfileSummary(user);
   const params = await searchParams;
+
+  const todayDate = getLocalDateInTimezone(profile.timezone);
+  const selectedDate = isValidIsoDate(params.date) ? params.date : todayDate;
   const initialTab =
     params.tab === "eod" || params.tab === "all" ? params.tab : "plan";
 
-  return <EndNoteShell initialTab={initialTab} />;
+  const seed = await getEndNoteWorkspaceSeed(
+    user.id,
+    selectedDate,
+    todayDate,
+    profile.timezone
+  );
+
+  return (
+    <EndNoteShell
+      key={`${seed.selectedDate}-${initialTab}`}
+      seed={seed}
+      initialTab={initialTab}
+    />
+  );
 }
 
 export default function EndNotePage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; date?: string }>;
 }) {
   return (
-    <Suspense fallback={<Skeleton className="h-96 w-full rounded-xl" />}>
+    <Suspense
+      fallback={
+        <div className="space-y-4">
+          <Skeleton className="h-16 w-full rounded-xl" />
+          <Skeleton className="h-96 w-full rounded-xl" />
+        </div>
+      }
+    >
       <EndNoteContent searchParams={searchParams} />
     </Suspense>
   );

@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, BookOpenCheck, Plus, Search } from "lucide-react";
+import { Bell, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { UserMenu, type WorkspaceUserSummary } from "@/components/navigation/user-menu";
+import { AppLogo } from "@/components/shared/app-logo";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { PRIMARY_NAV_ITEMS, SECONDARY_NAV_ITEMS } from "@/config/navigation";
@@ -22,10 +23,10 @@ export function WorkspaceHeader({ user }: { user: WorkspaceUserSummary }) {
       <div className="flex items-center gap-3 min-w-0">
         <Link
           href="/home"
-          className="md:hidden flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground"
+          className="md:hidden flex shrink-0 items-center justify-center"
           aria-label="Personal Growth OS Home"
         >
-          <BookOpenCheck className="h-4 w-4" />
+          <AppLogo size={32} />
         </Link>
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">

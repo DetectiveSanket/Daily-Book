@@ -4,14 +4,17 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { format, getDayOfYear, parseISO } from "date-fns";
 import {
+  Archive,
   ArrowRight,
   ArrowUpRight,
   NotebookPen,
   Plus,
   Search,
   Sparkles,
+  Star,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
@@ -21,6 +24,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { updateDailyActivityAction } from "@/lib/actions/end-note";
 import { getSloganForDay } from "@/lib/constants/slogans";
 import {
   buildWeeklyActivitySeries,
@@ -124,6 +128,29 @@ export function HomeDashboard({
     [seed.dailyNotes, selectedDate]
   );
 
+  const recentNotes = useMemo(
+    () =>
+      seed.dailyNotes
+        .filter(
+          (n) =>
+            n.date !== selectedDate &&
+            (Boolean(n.title) || Boolean(n.summary) || n.activityCount > 0)
+        )
+        .slice(0, 3),
+    [seed.dailyNotes, selectedDate]
+  );
+
+  const selectedPendingCount = useMemo(
+    () =>
+      dateTasks.filter(
+        (t) => t.status === "pending" || t.status === "in_progress"
+      ).length,
+    [dateTasks]
+  );
+
+  const UUID_RE =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
   function addTask(input: CreateTaskInput) {
     const newTask: DashboardTask = {
       id: `task-${Date.now()}`,
@@ -159,19 +186,30 @@ export function HomeDashboard({
   }
 
   function handleToggleComplete(taskId: string) {
+    const target = tasks.find((t) => t.id === taskId);
+    if (!target) return;
+    const nextStatus: DashboardTaskStatus =
+      target.status === "completed" ? "pending" : "completed";
+
     setTasks((prev) =>
-      prev.map((task) => {
-        if (task.id !== taskId) return task;
-        const nextStatus: DashboardTaskStatus =
-          task.status === "completed" ? "pending" : "completed";
-        return {
-          ...task,
-          status: nextStatus,
-          completedAt:
-            nextStatus === "completed" ? new Date().toISOString() : undefined,
-        };
-      })
+      prev.map((task) =>
+        task.id === taskId
+          ? {
+              ...task,
+              status: nextStatus,
+              completedAt:
+                nextStatus === "completed" ? new Date().toISOString() : undefined,
+            }
+          : task
+      )
     );
+
+    if (seed.persistenceReady && UUID_RE.test(taskId)) {
+      void updateDailyActivityAction({
+        activityId: taskId,
+        status: nextStatus,
+      });
+    }
   }
 
   function handleStatusChange(taskId: string, status: DashboardTaskStatus) {
@@ -187,6 +225,13 @@ export function HomeDashboard({
           : task
       )
     );
+
+    if (seed.persistenceReady && UUID_RE.test(taskId)) {
+      void updateDailyActivityAction({
+        activityId: taskId,
+        status,
+      });
+    }
   }
 
   return (
@@ -209,7 +254,7 @@ export function HomeDashboard({
 
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            href="/end-note"
+            href={`/end-note?date=${selectedDate}`}
             className={buttonVariants({
               variant: "outline",
               size: "sm",
@@ -371,7 +416,7 @@ export function HomeDashboard({
                   Showing {filteredTasks.length} of {dateTasks.length} tasks
                 </span>
                 <Link
-                  href="/end-note?tab=plan"
+                  href={`/end-note?date=${selectedDate}&tab=plan`}
                   className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
                 >
                   Open full daily plan
@@ -381,43 +426,86 @@ export function HomeDashboard({
             </CardContent>
           </Card>
 
-          {/* End of Day Note Teaser */}
+          {/* End of Day Note Integration */}
           <Card className="border-border shadow-2xs">
-            <CardHeader className="flex flex-row items-start justify-between gap-4 pb-2">
-              <div>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <NotebookPen className="h-4 w-4 text-primary" />
-                  Your End of Day note
-                </CardTitle>
+            <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <NotebookPen className="h-4 w-4 text-primary" />
+                    END Note &middot; {format(selectedDateObj, "MMM d")}
+                  </CardTitle>
+                  <Badge
+                    variant={
+                      selectedNote?.lifecycleStatus === "reviewed"
+                        ? "default"
+                        : "secondary"
+                    }
+                    className="text-[10px] capitalize"
+                  >
+                    {selectedNote?.lifecycleStatus
+                      ? selectedNote.lifecycleStatus.replace("_", " ")
+                      : "Not started"}
+                  </Badge>
+                  {selectedNote?.mood && (
+                    <Badge variant="outline" className="text-[10px] capitalize">
+                      {selectedNote.mood}
+                    </Badge>
+                  )}
+                  {selectedNote?.dayRating && (
+                    <Badge variant="outline" className="gap-1 text-[10px]">
+                      <Star className="h-3 w-3 fill-warning text-warning" />
+                      {selectedNote.dayRating}/5
+                    </Badge>
+                  )}
+                </div>
                 <CardDescription>
-                  A daily diary for everything that happened — planned and
-                  unplanned.
+                  {metrics.todayCompleted} completed &middot;{" "}
+                  {selectedPendingCount} pending
+                  {selectedNote?.unplannedCount
+                    ? ` · ${selectedNote.unplannedCount} unplanned`
+                    : ""}
                 </CardDescription>
               </div>
-              <Link
-                href="/end-note?tab=eod"
-                className={buttonVariants({
-                  variant: "outline",
-                  size: "sm",
-                  className: "shrink-0 gap-1",
-                })}
-              >
-                Open diary
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </Link>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Link
+                  href="/end-note?tab=all"
+                  className={buttonVariants({
+                    variant: "ghost",
+                    size: "sm",
+                    className: "gap-1.5",
+                  })}
+                >
+                  <Archive className="h-3.5 w-3.5" />
+                  All Notes
+                </Link>
+                <Link
+                  href={`/end-note?date=${selectedDate}&tab=eod`}
+                  className={buttonVariants({
+                    variant: "outline",
+                    size: "sm",
+                    className: "gap-1",
+                  })}
+                >
+                  {selectedNote ? "Continue note" : "Start today's note"}
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-3">
               <div className="rounded-xl border border-border/70 bg-muted/40 p-3.5 text-sm">
-                {selectedNote ? (
+                {selectedNote && (selectedNote.title || selectedNote.summary) ? (
                   <div className="space-y-1">
                     {selectedNote.title && (
                       <p className="font-medium text-foreground">
                         {selectedNote.title}
                       </p>
                     )}
-                    <p className="text-muted-foreground">
-                      {selectedNote.summary}
-                    </p>
+                    {selectedNote.summary && (
+                      <p className="text-muted-foreground line-clamp-2">
+                        {selectedNote.summary}
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <p className="text-muted-foreground">
@@ -426,6 +514,41 @@ export function HomeDashboard({
                   </p>
                 )}
               </div>
+
+              {recentNotes.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Recent END Notes
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {recentNotes.map((note) => (
+                      <Link
+                        key={note.date}
+                        href={`/end-note?date=${note.date}&tab=eod`}
+                        className="group rounded-lg border border-border/70 bg-card p-2.5 text-xs transition-colors hover:border-primary/40"
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-semibold text-primary">
+                            {format(parseISO(note.date), "MMM d")}
+                          </span>
+                          {note.dayRating && (
+                            <span className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground">
+                              <Star className="h-2.5 w-2.5 fill-warning text-warning" />
+                              {note.dayRating}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 truncate font-medium text-foreground group-hover:text-primary">
+                          {note.title || "Daily reflection"}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                          {note.completedCount ?? 0}/{note.activityCount} done
+                        </p>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>

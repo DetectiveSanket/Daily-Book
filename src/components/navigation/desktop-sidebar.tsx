@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpenCheck } from "lucide-react";
+import { AppLogo } from "@/components/shared/app-logo";
 import { Separator } from "@/components/ui/separator";
 import {
   INSIGHTS_NAV_ITEMS,
@@ -49,9 +49,7 @@ export function DesktopSidebar({ user }: { user: WorkspaceUserSummary }) {
           href="/home"
           className="flex items-center gap-2.5 font-semibold tracking-tight"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground shadow-xs">
-            <BookOpenCheck className="h-4 w-4" />
-          </span>
+          <AppLogo size={32} />
           <div className="leading-tight">
             <span className="block text-sm font-semibold">Personal Growth</span>
             <span className="block text-[10px] font-medium tracking-wider text-muted-foreground uppercase">

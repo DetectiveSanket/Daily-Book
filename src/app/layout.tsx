@@ -17,6 +17,10 @@ export const metadata: Metadata = {
   title: "Personal Growth OS",
   description:
     "Mobile-first personal productivity, daily journaling, learning, and self-improvement workspace.",
+  icons: {
+    icon: "/app logo.jpeg",
+    apple: "/app logo.jpeg",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

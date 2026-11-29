@@ -1,3 +1,8 @@
+import type {
+  DailyNoteLifecycleStatus,
+  DailyNoteMood,
+} from "@/types/end-note";
+
 export type DashboardTaskStatus =
   | "pending"
   | "in_progress"
@@ -25,10 +30,17 @@ export interface DashboardCategory {
 }
 
 export interface DailyNotePreview {
+  id?: string;
   date: string; // YYYY-MM-DD
   title?: string;
   summary: string;
   activityCount: number;
+  completedCount?: number;
+  pendingCount?: number;
+  unplannedCount?: number;
+  mood?: DailyNoteMood | null;
+  dayRating?: number | null;
+  lifecycleStatus?: DailyNoteLifecycleStatus;
 }
 
 export interface WeeklyActivityPoint {
@@ -51,6 +63,7 @@ export interface DashboardMetrics {
 
 export interface HomeDashboardSeed {
   initialDate: string; // YYYY-MM-DD
+  persistenceReady?: boolean;
   tasks: DashboardTask[];
   categories: DashboardCategory[];
   dailyNotes: DailyNotePreview[];

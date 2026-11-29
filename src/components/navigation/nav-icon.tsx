@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  Compass,
   FileText,
   Flag,
   GraduationCap,
@@ -16,6 +17,7 @@ const ICON_MAP = {
   "graduation-cap": GraduationCap,
   inbox: Inbox,
   flag: Flag,
+  compass: Compass,
   "bar-chart-3": BarChart3,
   "file-text": FileText,
   settings: Settings,

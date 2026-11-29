@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BookOpenCheck } from "lucide-react";
+import { AppLogo } from "@/components/shared/app-logo";
 import { isSupabaseConfigured } from "@/lib/env";
 
 export default function AuthLayout({
@@ -16,9 +16,7 @@ export default function AuthLayout({
           href="/"
           className="inline-flex items-center gap-2.5 text-foreground font-semibold tracking-tight"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-            <BookOpenCheck className="h-5 w-5" />
-          </span>
+          <AppLogo size={36} className="rounded-xl" />
           <span className="text-base">Personal Growth OS</span>
         </Link>
       </header>

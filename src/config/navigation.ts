@@ -7,6 +7,7 @@ export interface NavItemConfig {
     | "graduation-cap"
     | "inbox"
     | "flag"
+    | "compass"
     | "bar-chart-3"
     | "file-text"
     | "settings";
@@ -43,6 +44,12 @@ export const WORKSPACE_NAV_ITEMS: NavItemConfig[] = [
     href: "/milestones",
     icon: "flag",
     description: "Longer-term personal goals",
+  },
+  {
+    title: "Aim of the Year",
+    href: "/aim-of-year",
+    icon: "compass",
+    description: "Annual vision, targets, and 90-day sprints",
   },
 ];
 

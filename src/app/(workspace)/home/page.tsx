@@ -1,12 +1,12 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { format } from "date-fns";
 import { HomeDashboard } from "@/components/dashboard/home-dashboard";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAuthenticatedUser } from "@/lib/services/auth.service";
 import { homeDashboardService } from "@/lib/services/dashboard.service";
 import { ensureProfileForUser } from "@/lib/services/profile.service";
+import { getLocalDateInTimezone } from "@/lib/utils/date";
 
 export const metadata: Metadata = {
   title: "Home | Personal Growth OS",
@@ -26,7 +26,7 @@ async function HomeContent() {
     "there";
 
   const timezone = profile?.timezone ?? "Asia/Kolkata";
-  const todayLocal = format(new Date(), "yyyy-MM-dd");
+  const todayLocal = getLocalDateInTimezone(timezone);
   const seed = await homeDashboardService.getHomeDashboardSeed(
     user.id,
     todayLocal
