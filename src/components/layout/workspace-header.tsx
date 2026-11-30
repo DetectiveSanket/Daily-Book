@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
+import { MobileNavDrawer } from "@/components/navigation/mobile-nav-drawer";
 import { UserMenu, type WorkspaceUserSummary } from "@/components/navigation/user-menu";
 import { AppLogo } from "@/components/shared/app-logo";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
@@ -20,7 +21,8 @@ export function WorkspaceHeader({ user }: { user: WorkspaceUserSummary }) {
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-surface/90 px-4 backdrop-blur-md sm:px-6">
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-2.5 min-w-0">
+        <MobileNavDrawer />
         <Link
           href="/home"
           className="md:hidden flex shrink-0 items-center justify-center"

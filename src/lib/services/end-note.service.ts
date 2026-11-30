@@ -2,6 +2,7 @@ import { getDayOfYear, parseISO } from "date-fns";
 import { getSloganForDay } from "@/lib/constants/slogans";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
+import { addDaysToIsoDate } from "@/lib/utils/date";
 import type {
   ActivityKind,
   ActivityPriority,
@@ -152,9 +153,17 @@ export async function ensureDailyNoteForDate(
   userId: string,
   localDate: string,
   timezone: string
-): Promise<{ note: DailyNoteRecord | null; persistenceReady: boolean }> {
+): Promise<{
+  note: DailyNoteRecord | null;
+  persistenceReady: boolean;
+  persistenceError?: string;
+}> {
   if (!isSupabaseConfigured()) {
-    return { note: null, persistenceReady: false };
+    return {
+      note: null,
+      persistenceReady: false,
+      persistenceError: "Supabase environment variables are not configured.",
+    };
   }
 
   const supabase = await createClient();
@@ -181,7 +190,11 @@ export async function ensureDailyNoteForDate(
   }
 
   if (error) {
-    return { note: null, persistenceReady: false };
+    return {
+      note: null,
+      persistenceReady: false,
+      persistenceError: error.message,
+    };
   }
 
   if (!data) {
@@ -198,7 +211,11 @@ export async function ensureDailyNoteForDate(
     );
 
     if (upsertError) {
-      return { note: null, persistenceReady: false };
+      return {
+        note: null,
+        persistenceReady: false,
+        persistenceError: upsertError.message,
+      };
     }
 
     const refetch = await supabase
@@ -236,17 +253,266 @@ export async function ensureDailyNoteForDate(
   };
 }
 
+/**
+ * Carries forward a single activity to `targetDate`, preserving its original
+ * scheduled date and postponement history without duplicating canonical tasks.
+ */
+export async function carryForwardActivityToDate(params: {
+  userId: string;
+  activityId: string;
+  targetDate: string;
+  timezone: string;
+  reason?: string;
+}): Promise<{ success: boolean; error?: string; targetDate?: string }> {
+  const { userId, activityId, targetDate, timezone, reason } = params;
+  const supabase = await createClient();
+
+  const { data: activity, error: actErr } = await supabase
+    .from("daily_activities")
+    .select(
+      "id, daily_note_id, task_id, title, notes, activity_kind, priority, status, scheduled_date, is_focus"
+    )
+    .eq("id", activityId)
+    .eq("user_id", userId)
+    .is("archived_at", null)
+    .maybeSingle();
+
+  if (actErr || !activity) {
+    return { success: false, error: "Activity not found." };
+  }
+
+  const fromDate = activity.scheduled_date as string;
+  if (targetDate <= fromDate) {
+    return {
+      success: false,
+      error: "Target date must be after the current scheduled date.",
+    };
+  }
+
+  const { note: targetNote, persistenceReady } = await ensureDailyNoteForDate(
+    userId,
+    targetDate,
+    timezone
+  );
+
+  if (!persistenceReady || !targetNote) {
+    return {
+      success: false,
+      error: "Unable to initialize target date's END Note.",
+    };
+  }
+
+  let taskId = activity.task_id as string | null;
+
+  if (!taskId) {
+    const { data: createdTask, error: taskCreateErr } = await supabase
+      .from("tasks")
+      .insert({
+        user_id: userId,
+        title: activity.title as string,
+        description: (activity.notes as string | null) ?? null,
+        priority: activity.priority as string,
+        status: "pending",
+        source: "end_note",
+        original_scheduled_date: fromDate,
+        current_scheduled_date: targetDate,
+        postponement_count: 1,
+      })
+      .select("id")
+      .single();
+
+    if (taskCreateErr || !createdTask) {
+      return {
+        success: false,
+        error: taskCreateErr?.message ?? "Unable to create canonical task.",
+      };
+    }
+
+    taskId = createdTask.id as string;
+  } else {
+    const { data: existingTask } = await supabase
+      .from("tasks")
+      .select("postponement_count")
+      .eq("id", taskId)
+      .eq("user_id", userId)
+      .single();
+
+    const nextPostponementCount =
+      Number(existingTask?.postponement_count ?? 0) + 1;
+
+    await supabase
+      .from("tasks")
+      .update({
+        current_scheduled_date: targetDate,
+        status: "pending",
+        completed_at: null,
+        postponement_count: nextPostponementCount,
+      })
+      .eq("id", taskId)
+      .eq("user_id", userId);
+  }
+
+  await supabase
+    .from("daily_activities")
+    .update({
+      task_id: taskId,
+      status: "postponed",
+      completed_at: null,
+    })
+    .eq("id", activityId)
+    .eq("user_id", userId);
+
+  const { data: existingTargetActivity } = await supabase
+    .from("daily_activities")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("task_id", taskId)
+    .eq("scheduled_date", targetDate)
+    .is("archived_at", null)
+    .maybeSingle();
+
+  let targetActivityId: string | null = null;
+
+  if (existingTargetActivity?.id) {
+    await supabase
+      .from("daily_activities")
+      .update({
+        daily_note_id: targetNote.id,
+        carried_from_activity_id: activityId,
+        status: "pending",
+        completed_at: null,
+      })
+      .eq("id", existingTargetActivity.id)
+      .eq("user_id", userId);
+    targetActivityId = existingTargetActivity.id as string;
+  } else {
+    const { data: insertedTarget, error: insertTargetErr } = await supabase
+      .from("daily_activities")
+      .insert({
+        user_id: userId,
+        daily_note_id: targetNote.id,
+        task_id: taskId,
+        carried_from_activity_id: activityId,
+        title: activity.title as string,
+        notes: (activity.notes as string | null) ?? null,
+        activity_kind: "planned",
+        section_key: "todays_plan",
+        scheduled_date: targetDate,
+        priority: activity.priority as string,
+        status: "pending",
+        is_focus: Boolean(activity.is_focus),
+      })
+      .select("id")
+      .single();
+
+    if (insertTargetErr) {
+      return { success: false, error: insertTargetErr.message };
+    }
+    targetActivityId = insertedTarget?.id as string;
+  }
+
+  await supabase.from("task_history").insert([
+    {
+      user_id: userId,
+      task_id: taskId,
+      daily_activity_id: activityId,
+      event_type: "postponed",
+      from_date: fromDate,
+      to_date: targetDate,
+      previous_status: activity.status as string,
+      new_status: "postponed",
+      reason: reason || null,
+    },
+    {
+      user_id: userId,
+      task_id: taskId,
+      daily_activity_id: targetActivityId,
+      event_type: "carried_forward",
+      from_date: fromDate,
+      to_date: targetDate,
+      previous_status: "postponed",
+      new_status: "pending",
+      reason: reason || null,
+    },
+  ]);
+
+  return { success: true, targetDate };
+}
+
+/**
+ * Carries forward all remaining pending/in_progress activities of a daily note
+ * to the next calendar day (`fromDate + 1`).
+ */
+export async function carryForwardPendingForNote(
+  userId: string,
+  noteId: string,
+  fromDate: string,
+  timezone: string
+): Promise<{ carriedCount: number; targetDate: string }> {
+  const targetDate = addDaysToIsoDate(fromDate, 1);
+  const supabase = await createClient();
+
+  const { data: pendingRows } = await supabase
+    .from("daily_activities")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("daily_note_id", noteId)
+    .in("status", ["pending", "in_progress"])
+    .is("archived_at", null);
+
+  let carriedCount = 0;
+  for (const row of (pendingRows ?? []) as Array<{ id: string }>) {
+    const res = await carryForwardActivityToDate({
+      userId,
+      activityId: row.id,
+      targetDate,
+      timezone,
+      reason: "Auto carried forward at end of day",
+    });
+    if (res.success) carriedCount += 1;
+  }
+
+  return { carriedCount, targetDate };
+}
+
+/**
+ * Automatically carries forward any past-date pending/in_progress activities
+ * (`scheduled_date < todayDate`) into `todayDate` when the user opens today's END Note.
+ */
+async function autoCarryForwardPastPendingToDate(
+  userId: string,
+  todayDate: string,
+  timezone: string
+): Promise<void> {
+  const supabase = await createClient();
+  const { data: pastPending } = await supabase
+    .from("daily_activities")
+    .select("id")
+    .eq("user_id", userId)
+    .lt("scheduled_date", todayDate)
+    .in("status", ["pending", "in_progress"])
+    .is("archived_at", null)
+    .limit(50);
+
+  for (const row of (pastPending ?? []) as Array<{ id: string }>) {
+    await carryForwardActivityToDate({
+      userId,
+      activityId: row.id,
+      targetDate: todayDate,
+      timezone,
+      reason: "Auto carried forward from previous day",
+    });
+  }
+}
+
 export async function getEndNoteWorkspaceSeed(
   userId: string,
   selectedDate: string,
   todayDate: string,
   timezone: string
 ): Promise<EndNoteWorkspaceSeed> {
-  const { note, persistenceReady } = await ensureDailyNoteForDate(
-    userId,
-    selectedDate,
-    timezone
-  );
+  const { note, persistenceReady, persistenceError } =
+    await ensureDailyNoteForDate(userId, selectedDate, timezone);
 
   if (!persistenceReady || !note) {
     return {
@@ -254,27 +520,23 @@ export async function getEndNoteWorkspaceSeed(
       selectedDate,
       timezone,
       persistenceReady,
+      persistenceError,
       note: null,
       activities: [],
+      allActivities: [],
       attachments: [],
       summaries: [],
     };
   }
 
+  if (selectedDate === todayDate) {
+    await autoCarryForwardPastPendingToDate(userId, todayDate, timezone);
+  }
+
   const supabase = await createClient();
 
-  const [activitiesRes, attachmentsRes, allNotesRes, allActivitiesRes, allAttachmentsRes] =
+  const [attachmentsRes, allNotesRes, allActivitiesRes, allAttachmentsRes] =
     await Promise.all([
-      supabase
-        .from("daily_activities")
-        .select(
-          "id, daily_note_id, task_id, carried_from_activity_id, title, notes, activity_kind, section_key, scheduled_date, priority, status, is_focus, sort_order, completed_at, created_at, updated_at"
-        )
-        .eq("user_id", userId)
-        .eq("daily_note_id", note.id)
-        .is("archived_at", null)
-        .order("sort_order", { ascending: true })
-        .order("created_at", { ascending: true }),
       supabase
         .from("attachments")
         .select(
@@ -288,7 +550,7 @@ export async function getEndNoteWorkspaceSeed(
       supabase
         .from("daily_notes")
         .select(
-          "id, local_date, title, slogan, overall_summary, learning_note, mood, day_rating, lifecycle_status, updated_at"
+          "id, local_date, title, slogan, overall_summary, learning_note, went_well_note, challenges_note, tomorrow_note, mood, day_rating, lifecycle_status, updated_at"
         )
         .eq("user_id", userId)
         .is("archived_at", null)
@@ -296,9 +558,15 @@ export async function getEndNoteWorkspaceSeed(
         .limit(365),
       supabase
         .from("daily_activities")
-        .select("daily_note_id, activity_kind, status")
+        .select(
+          "id, daily_note_id, task_id, carried_from_activity_id, title, notes, activity_kind, section_key, scheduled_date, priority, status, is_focus, sort_order, completed_at, created_at, updated_at"
+        )
         .eq("user_id", userId)
-        .is("archived_at", null),
+        .is("archived_at", null)
+        .order("scheduled_date", { ascending: false })
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: false })
+        .limit(500),
       supabase
         .from("attachments")
         .select("owner_record_id")
@@ -307,10 +575,10 @@ export async function getEndNoteWorkspaceSeed(
         .is("archived_at", null),
     ]);
 
-  const rawActivities = (activitiesRes.data ?? []) as DailyActivityRow[];
+  const rawAllActivities = (allActivitiesRes.data ?? []) as DailyActivityRow[];
   const taskIds = Array.from(
     new Set(
-      rawActivities
+      rawAllActivities
         .map((a) => a.task_id)
         .filter((id): id is string => typeof id === "string" && id.length > 0)
     )
@@ -329,7 +597,7 @@ export async function getEndNoteWorkspaceSeed(
     }
   }
 
-  const activities: DailyActivityRecord[] = rawActivities.map((row) => {
+  const allActivities: DailyActivityRecord[] = rawAllActivities.map((row) => {
     const taskMeta = row.task_id ? taskMetaMap.get(row.task_id) : undefined;
     return {
       id: row.id,
@@ -352,6 +620,8 @@ export async function getEndNoteWorkspaceSeed(
       postponementCount: taskMeta?.postponement_count ?? 0,
     };
   });
+
+  const activities = allActivities.filter((a) => a.dailyNoteId === note.id);
 
   const rawAttachments = (attachmentsRes.data ?? []) as AttachmentRow[];
   const attachments: EndNoteAttachment[] = await Promise.all(
@@ -424,6 +694,9 @@ export async function getEndNoteWorkspaceSeed(
       slogan: string | null;
       overall_summary: string | null;
       learning_note: string | null;
+      went_well_note: string | null;
+      challenges_note: string | null;
+      tomorrow_note: string | null;
       mood: DailyNoteMood | null;
       day_rating: number | null;
       lifecycle_status: DailyNoteLifecycleStatus;
@@ -437,12 +710,18 @@ export async function getEndNoteWorkspaceSeed(
       postponed: 0,
       unplanned: 0,
     };
+    const summaryText =
+      n.overall_summary ||
+      n.went_well_note ||
+      n.challenges_note ||
+      n.tomorrow_note ||
+      "";
     return {
       id: n.id,
       localDate: n.local_date,
       title: n.title ?? "",
       slogan: n.slogan ?? "",
-      overallSummary: n.overall_summary ?? "",
+      overallSummary: summaryText,
       learningNote: n.learning_note ?? "",
       mood: n.mood ?? null,
       dayRating: n.day_rating ?? null,
@@ -464,7 +743,139 @@ export async function getEndNoteWorkspaceSeed(
     persistenceReady: true,
     note,
     activities,
+    allActivities,
     attachments,
     summaries,
   };
+}
+
+/**
+ * Fetches full read-only detail (note, activities, and signed attachment URLs)
+ * for an existing daily note without creating a new row if absent.
+ */
+export async function getEndNoteDetailByDate(
+  userId: string,
+  localDate: string
+): Promise<{
+  note: DailyNoteRecord;
+  activities: DailyActivityRecord[];
+  attachments: EndNoteAttachment[];
+} | null> {
+  if (!isSupabaseConfigured()) return null;
+
+  const supabase = await createClient();
+  let { data, error } = await supabase
+    .from("daily_notes")
+    .select(FULL_NOTE_COLUMNS)
+    .eq("user_id", userId)
+    .eq("local_date", localDate)
+    .is("archived_at", null)
+    .maybeSingle();
+
+  if (error && error.message.toLowerCase().includes("custom_sections")) {
+    const fallback = await supabase
+      .from("daily_notes")
+      .select(BASE_NOTE_COLUMNS)
+      .eq("user_id", userId)
+      .eq("local_date", localDate)
+      .is("archived_at", null)
+      .maybeSingle();
+    data = fallback.data;
+    error = fallback.error;
+  }
+
+  if (error || !data) return null;
+
+  const note = mapNoteRow(data as unknown as DailyNoteRow);
+
+  const [activitiesRes, attachmentsRes] = await Promise.all([
+    supabase
+      .from("daily_activities")
+      .select(
+        "id, daily_note_id, task_id, carried_from_activity_id, title, notes, activity_kind, section_key, scheduled_date, priority, status, is_focus, sort_order, completed_at, created_at, updated_at"
+      )
+      .eq("user_id", userId)
+      .eq("daily_note_id", note.id)
+      .is("archived_at", null)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("attachments")
+      .select(
+        "id, owner_record_type, owner_record_id, storage_bucket, storage_path, file_name, mime_type, size_bytes, created_at"
+      )
+      .eq("user_id", userId)
+      .eq("owner_record_type", "daily_note")
+      .eq("owner_record_id", note.id)
+      .is("archived_at", null)
+      .order("created_at", { ascending: false }),
+  ]);
+
+  const rawActivities = (activitiesRes.data ?? []) as DailyActivityRow[];
+  const taskIds = Array.from(
+    new Set(
+      rawActivities
+        .map((a) => a.task_id)
+        .filter((id): id is string => typeof id === "string" && id.length > 0)
+    )
+  );
+
+  const taskMetaMap = new Map<string, TaskMetaRow>();
+  if (taskIds.length > 0) {
+    const { data: tasksData } = await supabase
+      .from("tasks")
+      .select("id, original_scheduled_date, postponement_count")
+      .eq("user_id", userId)
+      .in("id", taskIds);
+
+    for (const row of (tasksData ?? []) as TaskMetaRow[]) {
+      taskMetaMap.set(row.id, row);
+    }
+  }
+
+  const activities: DailyActivityRecord[] = rawActivities.map((row) => {
+    const taskMeta = row.task_id ? taskMetaMap.get(row.task_id) : undefined;
+    return {
+      id: row.id,
+      dailyNoteId: row.daily_note_id,
+      taskId: row.task_id,
+      carriedFromActivityId: row.carried_from_activity_id,
+      title: row.title,
+      notes: row.notes ?? "",
+      activityKind: row.activity_kind,
+      sectionKey: row.section_key,
+      scheduledDate: row.scheduled_date,
+      priority: row.priority,
+      status: row.status,
+      isFocus: row.is_focus,
+      sortOrder: row.sort_order,
+      completedAt: row.completed_at,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      originalScheduledDate: taskMeta?.original_scheduled_date ?? null,
+      postponementCount: taskMeta?.postponement_count ?? 0,
+    };
+  });
+
+  const rawAttachments = (attachmentsRes.data ?? []) as AttachmentRow[];
+  const attachments: EndNoteAttachment[] = await Promise.all(
+    rawAttachments.map(async (att) => {
+      const { data: signed } = await supabase.storage
+        .from(att.storage_bucket || PRIVATE_END_NOTE_BUCKET)
+        .createSignedUrl(att.storage_path, 3600);
+      return {
+        id: att.id,
+        ownerRecordType: att.owner_record_type,
+        ownerRecordId: att.owner_record_id,
+        fileName: att.file_name,
+        mimeType: att.mime_type,
+        sizeBytes: att.size_bytes,
+        storagePath: att.storage_path,
+        signedUrl: signed?.signedUrl ?? null,
+        createdAt: att.created_at,
+      };
+    })
+  );
+
+  return { note, activities, attachments };
 }

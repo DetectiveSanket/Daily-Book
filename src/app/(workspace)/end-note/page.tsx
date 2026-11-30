@@ -25,7 +25,9 @@ async function EndNoteContent({
   const todayDate = getLocalDateInTimezone(profile.timezone);
   const selectedDate = isValidIsoDate(params.date) ? params.date : todayDate;
   const initialTab =
-    params.tab === "eod" || params.tab === "all" ? params.tab : "plan";
+    params.tab === "eod" || params.tab === "all" || params.tab === "tasks"
+      ? params.tab
+      : "plan";
 
   const seed = await getEndNoteWorkspaceSeed(
     user.id,

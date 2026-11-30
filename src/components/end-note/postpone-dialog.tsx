@@ -108,6 +108,7 @@ export function PostponeDialog({
             <Input
               id="postpone-target-date"
               type="date"
+              min={tomorrow}
               value={targetDate}
               onChange={(e) => setTargetDate(e.target.value)}
               required
@@ -136,7 +137,7 @@ export function PostponeDialog({
             </Button>
             <Button
               type="submit"
-              disabled={isSubmitting || targetDate === activity.scheduledDate}
+              disabled={isSubmitting || targetDate <= activity.scheduledDate}
             >
               {isSubmitting ? "Moving..." : "Move Activity"}
             </Button>

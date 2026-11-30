@@ -18,7 +18,6 @@ import {
   RefreshCw,
   Smile,
   Sparkles,
-  Star,
   Trash2,
   Wind,
   Zap,
@@ -34,6 +33,10 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  DAY_RATING_OPTIONS,
+  getDayRatingOption,
+} from "@/lib/constants/day-rating";
 import { DAILY_SLOGANS } from "@/lib/constants/slogans";
 import { cn } from "@/lib/utils";
 import type {
@@ -293,38 +296,46 @@ export function EndOfDayTab({
 
             <div className="space-y-2">
               <Label>Day rating</Label>
-              <div className="flex items-center gap-1">
-                {[1, 2, 3, 4, 5].map((star) => {
-                  const filled = (draft.dayRating ?? 0) >= star;
+              <div className="flex flex-wrap items-center gap-1.5">
+                {DAY_RATING_OPTIONS.map((option) => {
+                  const selected = draft.dayRating === option.value;
                   return (
                     <button
-                      key={star}
+                      key={option.value}
                       type="button"
-                      aria-label={`Rate day ${star} out of 5`}
+                      aria-label={`Rate day ${option.value} out of 5: ${option.label}`}
+                      title={`${option.label} (${option.value}/5)`}
                       onClick={() =>
                         onDraftChange({
-                          dayRating: draft.dayRating === star ? null : star,
+                          dayRating: selected ? null : option.value,
                         })
                       }
-                      className="rounded-md p-1 transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className={cn(
+                        "flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        selected
+                          ? "border-primary bg-primary/12 text-foreground shadow-2xs scale-105"
+                          : "border-border bg-background text-muted-foreground hover:border-primary/40 hover:scale-105"
+                      )}
                     >
-                      <Star
-                        className={cn(
-                          "h-5 w-5 transition-colors",
-                          filled
-                            ? "fill-warning text-warning"
-                            : "text-muted-foreground/40 hover:text-warning/70"
-                        )}
-                      />
+                      <span className="text-base leading-none">
+                        {option.emoji}
+                      </span>
+                      <span className="text-xs font-medium">
+                        {option.label}
+                      </span>
                     </button>
                   );
                 })}
-                {draft.dayRating && (
-                  <span className="ml-1.5 text-xs font-medium text-muted-foreground">
-                    {draft.dayRating}/5
-                  </span>
-                )}
               </div>
+              {(() => {
+                const activeRating = getDayRatingOption(draft.dayRating);
+                return activeRating ? (
+                  <p className="text-xs text-muted-foreground">
+                    Selected: {activeRating.emoji} {activeRating.label} (
+                    {activeRating.value}/5)
+                  </p>
+                ) : null;
+              })()}
             </div>
           </div>
         </CardContent>
@@ -371,32 +382,33 @@ export function EndOfDayTab({
           {/* Pending items needing EOD triage */}
           {pendingActivities.length > 0 && (
             <div className="space-y-2.5 rounded-xl border border-warning/30 bg-warning/5 p-3.5">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-semibold uppercase tracking-wider text-warning">
                   Pending Activities ({pendingActivities.length})
                 </p>
                 <span className="text-[11px] text-muted-foreground">
-                  Complete or move to tomorrow
+                  Remaining pending tasks auto-carry forward to tomorrow on
+                  review
                 </span>
               </div>
               <div className="space-y-2">
                 {pendingActivities.map((item) => (
                   <div
                     key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2"
+                    className="flex flex-col gap-2 rounded-lg border border-border bg-card px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="flex items-center gap-2 min-w-0 flex-1">
                       <button
                         type="button"
                         onClick={() => onStatusChange(item.id, "completed")}
-                        className="h-4 w-4 shrink-0 rounded-full border border-muted-foreground/60 hover:border-success hover:bg-success/15"
+                        className="h-5 w-5 sm:h-4 sm:w-4 shrink-0 rounded-full border border-muted-foreground/60 hover:border-success hover:bg-success/15"
                         title="Mark completed"
                       />
-                      <span className="truncate text-sm font-medium">
+                      <span className="text-sm font-medium break-words sm:truncate">
                         {item.title}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 pl-7 sm:pl-0">
                       <Button
                         type="button"
                         size="xs"
@@ -488,6 +500,57 @@ export function EndOfDayTab({
               </div>
             )}
           </div>
+
+          {/* Completed Planned Activities */}
+          {completedActivities.filter((a) => a.activityKind === "planned").length >
+            0 && (
+            <div className="space-y-2 pt-1">
+              <Label className="text-sm font-semibold text-success">
+                Completed Planned Activities (
+                {
+                  completedActivities.filter(
+                    (a) => a.activityKind === "planned"
+                  ).length
+                }
+                )
+              </Label>
+              <div className="space-y-2">
+                {completedActivities
+                  .filter((a) => a.activityKind === "planned")
+                  .map((item) => (
+                    <ActivityItemRow
+                      key={item.id}
+                      activity={item}
+                      pendingLabel="Planned"
+                      onStatusChange={onStatusChange}
+                      onUpdate={onUpdateActivity}
+                      onDelete={onDeleteActivity}
+                    />
+                  ))}
+              </div>
+            </div>
+          )}
+
+          {/* Postponed Activities */}
+          {postponedActivities.length > 0 && (
+            <div className="space-y-2 pt-1">
+              <Label className="text-sm font-semibold text-warning">
+                Postponed Activities ({postponedActivities.length})
+              </Label>
+              <div className="space-y-2">
+                {postponedActivities.map((item) => (
+                  <ActivityItemRow
+                    key={item.id}
+                    activity={item}
+                    pendingLabel="Planned"
+                    onStatusChange={onStatusChange}
+                    onUpdate={onUpdateActivity}
+                    onDelete={onDeleteActivity}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -579,7 +642,7 @@ export function EndOfDayTab({
 
       {/* 4. Custom Sections */}
       <Card className="border-border/80 shadow-2xs">
-        <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
           <div>
             <CardTitle className="text-base">Custom Sections</CardTitle>
             <CardDescription>
@@ -652,7 +715,7 @@ export function EndOfDayTab({
 
       {/* 5. Attachments */}
       <Card className="border-border/80 shadow-2xs">
-        <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
               <Paperclip className="h-4 w-4 text-primary" />

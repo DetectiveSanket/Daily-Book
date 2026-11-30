@@ -109,8 +109,10 @@ export interface EndNoteWorkspaceSeed {
   selectedDate: string; // Active note date YYYY-MM-DD
   timezone: string;
   persistenceReady: boolean;
+  persistenceError?: string;
   note: DailyNoteRecord | null;
   activities: DailyActivityRecord[];
+  allActivities: DailyActivityRecord[];
   attachments: EndNoteAttachment[];
   summaries: DailyNoteSummaryItem[];
 }

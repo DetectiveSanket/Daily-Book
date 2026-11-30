@@ -83,6 +83,7 @@ export function TodaysPlanTab({
 
   const filteredItems = useMemo(() => {
     return planned.filter((item) => {
+      if (focusItems.length > 0 && item.isFocus) return false;
       if (filter === "active") {
         return item.status === "pending" || item.status === "in_progress";
       }
@@ -90,7 +91,7 @@ export function TodaysPlanTab({
       if (filter === "postponed") return item.status === "postponed";
       return true;
     });
-  }, [planned, filter]);
+  }, [planned, focusItems.length, filter]);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -156,7 +157,7 @@ export function TodaysPlanTab({
                 className="flex-1"
                 disabled={isMutating}
               />
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <select
                   aria-label="Activity priority"
                   value={priority}
@@ -183,13 +184,13 @@ export function TodaysPlanTab({
                   <Star
                     className={cn("h-3.5 w-3.5", isFocus && "fill-current")}
                   />
-                  <span className="hidden md:inline">Focus</span>
+                  <span>Focus</span>
                 </Button>
                 <Button
                   type="submit"
                   size="sm"
                   disabled={isMutating || !title.trim()}
-                  className="h-9 gap-1 shrink-0"
+                  className="h-9 flex-1 sm:flex-none gap-1 shrink-0"
                 >
                   <Plus className="h-4 w-4" />
                   Add
@@ -250,7 +251,9 @@ export function TodaysPlanTab({
         <CardHeader className="pb-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <CardTitle className="text-base">
-              Planned Activities ({filteredItems.length})
+              {focusItems.length > 0
+                ? `Other Planned Activities (${filteredItems.length})`
+                : `Planned Activities (${filteredItems.length})`}
             </CardTitle>
             <div className="flex flex-wrap gap-1.5">
               {(["all", "active", "completed", "postponed"] as const).map(

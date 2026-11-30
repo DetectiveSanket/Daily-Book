@@ -18,11 +18,12 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  Eye,
   Paperclip,
   Search,
-  Star,
   X,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,8 +34,14 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { getEndNoteDetailAction } from "@/lib/actions/end-note";
+import { getDayRatingOption } from "@/lib/constants/day-rating";
 import { cn } from "@/lib/utils";
 import type { DailyNoteMood, DailyNoteSummaryItem } from "@/types/end-note";
+import {
+  EndNoteDetailDialog,
+  type EndNoteDetailData,
+} from "./end-note-detail-dialog";
 
 const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 
@@ -76,6 +83,38 @@ export function AllEndNotesTab({
   const [moodFilter, setMoodFilter] = useState<string>("all");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [detailData, setDetailData] = useState<EndNoteDetailData | null>(null);
+  const [emptyPreviewDate, setEmptyPreviewDate] = useState<string | null>(null);
+
+  async function handleViewNote(localDate: string) {
+    setEmptyPreviewDate(null);
+    setDetailOpen(true);
+    setDetailLoading(true);
+    setDetailError(null);
+    setDetailData(null);
+
+    const res = await getEndNoteDetailAction(localDate);
+    setDetailLoading(false);
+
+    if (!res.success || !res.data) {
+      setDetailError(res.error ?? "Unable to load END Note details.");
+      return;
+    }
+
+    setDetailData(res.data);
+  }
+
+  function handleViewEmptyPastDate(localDate: string) {
+    setDetailData(null);
+    setDetailError(null);
+    setDetailLoading(false);
+    setEmptyPreviewDate(localDate);
+    setDetailOpen(true);
+  }
 
   const noteByDate = useMemo(() => {
     const map = new Map<string, DailyNoteSummaryItem>();
@@ -176,6 +215,8 @@ export function AllEndNotesTab({
                 const iso = format(day, "yyyy-MM-dd");
                 const inMonth = isSameMonth(day, viewMonth);
                 const isToday = iso === todayDate;
+                const isFuture = iso > todayDate;
+                const isPast = iso < todayDate;
                 const isSelected = iso === selectedDate;
                 const note = noteByDate.get(iso);
                 const hasNote = note ? hasMeaningfulContent(note) : false;
@@ -184,11 +225,27 @@ export function AllEndNotesTab({
                   <button
                     key={iso}
                     type="button"
-                    onClick={() => onOpenDate(iso, "eod")}
+                    onClick={() => {
+                      if (hasNote) {
+                        void handleViewNote(iso);
+                      } else if (isFuture) {
+                        toast.info(
+                          `${format(day, "MMM d, yyyy")} is a future date. End of Day reflections unlock when the day arrives — you can plan tasks for it in Today's Plan.`
+                        );
+                      } else if (isPast) {
+                        handleViewEmptyPastDate(iso);
+                      } else {
+                        onOpenDate(iso, "eod");
+                      }
+                    }}
                     title={
                       hasNote
-                        ? `${iso} — Note recorded`
-                        : `${iso} — No note yet`
+                        ? `${iso} — View END Note`
+                        : isFuture
+                          ? `${iso} — Future date (not yet available for End of Day)`
+                          : isPast
+                            ? `${iso} — No note recorded (click to preview)`
+                            : `${iso} — No note yet (click to create)`
                     }
                     className={cn(
                       "relative flex h-9 flex-col items-center justify-center rounded-lg text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -374,12 +431,15 @@ export function AllEndNotesTab({
                         {item.mood}
                       </Badge>
                     )}
-                    {item.dayRating && (
-                      <Badge variant="outline" className="gap-1">
-                        <Star className="h-3 w-3 fill-warning text-warning" />
-                        {item.dayRating}/5
-                      </Badge>
-                    )}
+                    {(() => {
+                      const ratingOpt = getDayRatingOption(item.dayRating);
+                      return ratingOpt ? (
+                        <Badge variant="outline" className="gap-1">
+                          <span>{ratingOpt.emoji}</span>
+                          <span>{ratingOpt.label}</span>
+                        </Badge>
+                      ) : null;
+                    })()}
                     <Badge variant="outline">
                       {item.completedCount}/{item.plannedCount} planned
                     </Badge>
@@ -401,19 +461,33 @@ export function AllEndNotesTab({
                       type="button"
                       size="xs"
                       variant="outline"
-                      onClick={() => onOpenDate(item.localDate, "plan")}
-                    >
-                      Plan
-                    </Button>
-                    <Button
-                      type="button"
-                      size="xs"
-                      onClick={() => onOpenDate(item.localDate, "eod")}
+                      onClick={() => void handleViewNote(item.localDate)}
                       className="gap-1"
                     >
-                      Open &amp; Edit
-                      <ArrowUpRight className="h-3.5 w-3.5" />
+                      <Eye className="h-3.5 w-3.5" />
+                      View
                     </Button>
+                    {item.lifecycleStatus !== "reviewed" && (
+                      <>
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="ghost"
+                          onClick={() => onOpenDate(item.localDate, "plan")}
+                        >
+                          Plan
+                        </Button>
+                        <Button
+                          type="button"
+                          size="xs"
+                          onClick={() => onOpenDate(item.localDate, "eod")}
+                          className="gap-1"
+                        >
+                          Edit
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </CardContent>
               </Card>
@@ -421,6 +495,15 @@ export function AllEndNotesTab({
           </div>
         )}
       </div>
+
+      <EndNoteDetailDialog
+        open={detailOpen}
+        loading={detailLoading}
+        error={detailError}
+        detail={detailData}
+        emptyDate={emptyPreviewDate}
+        onOpenChange={setDetailOpen}
+      />
     </div>
   );
 }

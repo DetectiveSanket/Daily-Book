@@ -228,13 +228,19 @@ export function ActivityItemRow({
               </Badge>
             )}
 
-            {showCarriedBadge && activity.originalScheduledDate && (
+            {(showCarriedBadge || activity.carriedFromActivityId) && (
               <Badge
                 variant="outline"
-                className="h-5 gap-1 px-1.5 text-[10px] text-muted-foreground"
+                className="h-5 gap-1 border-primary/35 bg-primary/10 px-1.5 text-[10px] text-primary"
               >
                 <History className="h-2.5 w-2.5" />
-                From {format(parseISO(activity.originalScheduledDate), "MMM d")}
+                {activity.originalScheduledDate &&
+                activity.originalScheduledDate !== activity.scheduledDate
+                  ? `Carried forward from ${format(
+                      parseISO(activity.originalScheduledDate),
+                      "MMM d"
+                    )}`
+                  : "Carried forward"}
               </Badge>
             )}
 
@@ -263,7 +269,7 @@ export function ActivityItemRow({
                   onUpdate(activity.id, { isFocus: !activity.isFocus })
                 }
                 className={cn(
-                  "h-7 w-7",
+                  "h-8 w-8 sm:h-7 sm:w-7",
                   activity.isFocus
                     ? "text-warning"
                     : "text-muted-foreground hover:text-foreground"
@@ -285,10 +291,10 @@ export function ActivityItemRow({
                 size="xs"
                 onClick={() => onPostponeClick(activity)}
                 title="Move to tomorrow or another date"
-                className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                className="h-8 sm:h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
               >
                 <CalendarArrowUp className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Move</span>
+                <span>Move</span>
               </Button>
             )}
 
@@ -303,7 +309,7 @@ export function ActivityItemRow({
                 setDraftPriority(activity.priority);
                 setEditing(true);
               }}
-              className="h-7 w-7 text-muted-foreground hover:text-foreground"
+              className="h-8 w-8 sm:h-7 sm:w-7 text-muted-foreground hover:text-foreground"
             >
               <Pencil className="h-3.5 w-3.5" />
             </Button>
@@ -314,7 +320,7 @@ export function ActivityItemRow({
               size="icon-xs"
               title="Delete activity"
               onClick={() => onDelete(activity.id)}
-              className="h-7 w-7 text-muted-foreground hover:text-destructive"
+              className="h-8 w-8 sm:h-7 sm:w-7 text-muted-foreground hover:text-destructive"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </Button>

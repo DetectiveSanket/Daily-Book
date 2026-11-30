@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import {
@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  ListTodo,
   Loader2,
   MoonStar,
   Save,
@@ -42,11 +43,12 @@ import type {
   EndNoteWorkspaceSeed,
 } from "@/types/end-note";
 import { AllEndNotesTab } from "./all-end-notes-tab";
+import { AllTasksTab } from "./all-tasks-tab";
 import { EndOfDayTab, type NoteDraftState } from "./end-of-day-tab";
 import { PostponeDialog } from "./postpone-dialog";
 import { TodaysPlanTab } from "./todays-plan-tab";
 
-type EndNoteTab = "plan" | "eod" | "all";
+type EndNoteTab = "plan" | "eod" | "all" | "tasks";
 type SaveStatus = "saved" | "dirty" | "saving" | "error";
 
 function buildDraftFromSeed(seed: EndNoteWorkspaceSeed): NoteDraftState {
@@ -83,6 +85,9 @@ export function EndNoteShell({
   const [activities, setActivities] = useState<DailyActivityRecord[]>(
     seed.activities
   );
+  const [allActivities, setAllActivities] = useState<DailyActivityRecord[]>(
+    seed.allActivities
+  );
   const [attachments, setAttachments] = useState<EndNoteAttachment[]>(
     seed.attachments
   );
@@ -96,6 +101,7 @@ export function EndNoteShell({
 
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestDraftRef = useRef<NoteDraftState>(draft);
+  const saveSeqRef = useRef<number>(0);
 
   useEffect(() => {
     return () => {
@@ -111,6 +117,12 @@ export function EndNoteShell({
       explicitStatus?: DailyNoteLifecycleStatus
     ) => {
       if (!seed.note) return;
+      if (autosaveTimerRef.current) {
+        clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+
+      const seqAtStart = saveSeqRef.current;
       setSaveStatus("saving");
       const statusToSave =
         explicitStatus ??
@@ -123,19 +135,50 @@ export function EndNoteShell({
       });
 
       if (res.success && res.data) {
-        setSaveStatus("saved");
         setLifecycleStatus(res.data.lifecycleStatus);
+        if (saveSeqRef.current === seqAtStart) {
+          setSaveStatus("saved");
+        } else {
+          setSaveStatus("dirty");
+        }
+        if (res.data.carriedForwardCount > 0 && res.data.carriedTargetDate) {
+          setActivities((prev) =>
+            prev.map((a) =>
+              a.status === "pending" || a.status === "in_progress"
+                ? { ...a, status: "postponed", completedAt: null }
+                : a
+            )
+          );
+          setAllActivities((prev) =>
+            prev.map((a) =>
+              a.dailyNoteId === seed.note?.id &&
+              (a.status === "pending" || a.status === "in_progress")
+                ? { ...a, status: "postponed", completedAt: null }
+                : a
+            )
+          );
+          router.refresh();
+          toast.success(
+            `Marked as reviewed · ${res.data.carriedForwardCount} pending ${
+              res.data.carriedForwardCount === 1 ? "task" : "tasks"
+            } carried forward to ${format(
+              parseISO(res.data.carriedTargetDate),
+              "MMM d"
+            )}`
+          );
+        }
       } else {
         setSaveStatus("error");
         toast.error(res.error ?? "Failed to save END Note.");
       }
     },
-    [seed.note, lifecycleStatus]
+    [seed.note, lifecycleStatus, router]
   );
 
   function handleDraftChange(patch: Partial<NoteDraftState>) {
     const updated = { ...latestDraftRef.current, ...patch };
     latestDraftRef.current = updated;
+    saveSeqRef.current += 1;
     setDraft(updated);
     setSaveStatus("dirty");
 
@@ -147,9 +190,75 @@ export function EndNoteShell({
     }, 900);
   }
 
-  function navigateToDate(dateStr: string, tab: EndNoteTab = activeTab) {
+  async function navigateToDate(
+    dateStr: string,
+    tab: EndNoteTab = activeTab
+  ) {
+    if (autosaveTimerRef.current && seed.note) {
+      await persistDraft(latestDraftRef.current);
+    }
     router.push(`/end-note?date=${dateStr}&tab=${tab}`);
   }
+
+  const liveSummaries = useMemo(() => {
+    if (!seed.note) return seed.summaries;
+
+    let plannedCount = 0;
+    let completedCount = 0;
+    let pendingCount = 0;
+    let postponedCount = 0;
+    let unplannedCount = 0;
+
+    for (const act of activities) {
+      if (act.activityKind === "planned") plannedCount += 1;
+      if (act.activityKind === "unplanned") unplannedCount += 1;
+      if (act.status === "completed") completedCount += 1;
+      if (act.status === "pending" || act.status === "in_progress")
+        pendingCount += 1;
+      if (act.status === "postponed") postponedCount += 1;
+    }
+
+    const liveItem = {
+      id: seed.note.id,
+      localDate: seed.selectedDate,
+      title: draft.title,
+      slogan: draft.slogan,
+      overallSummary:
+        draft.overallSummary ||
+        draft.wentWellNote ||
+        draft.challengesNote ||
+        draft.tomorrowNote,
+      learningNote: draft.learningNote,
+      mood: draft.mood,
+      dayRating: draft.dayRating,
+      lifecycleStatus,
+      plannedCount,
+      completedCount,
+      pendingCount,
+      postponedCount,
+      unplannedCount,
+      attachmentCount: attachments.length,
+      updatedAt: seed.note.updatedAt,
+    };
+
+    const exists = seed.summaries.some(
+      (s) => s.localDate === seed.selectedDate
+    );
+    if (exists) {
+      return seed.summaries.map((s) =>
+        s.localDate === seed.selectedDate ? liveItem : s
+      );
+    }
+    return [liveItem, ...seed.summaries];
+  }, [
+    seed.note,
+    seed.selectedDate,
+    seed.summaries,
+    activities,
+    attachments.length,
+    draft,
+    lifecycleStatus,
+  ]);
 
   function handleTabChange(nextTab: string) {
     const tab = nextTab as EndNoteTab;
@@ -185,6 +294,7 @@ export function EndNoteShell({
     }
 
     setActivities((prev) => [...prev, res.data!]);
+    setAllActivities((prev) => [res.data!, ...prev]);
     toast.success(
       input.activityKind === "planned"
         ? "Planned activity added"
@@ -197,22 +307,25 @@ export function EndNoteShell({
     status: ActivityStatus
   ) {
     const previous = activities;
+    const previousAll = allActivities;
+    const nextCompletedAt =
+      status === "completed" ? new Date().toISOString() : null;
+
     setActivities((prev) =>
       prev.map((a) =>
-        a.id === activityId
-          ? {
-              ...a,
-              status,
-              completedAt:
-                status === "completed" ? new Date().toISOString() : null,
-            }
-          : a
+        a.id === activityId ? { ...a, status, completedAt: nextCompletedAt } : a
+      )
+    );
+    setAllActivities((prev) =>
+      prev.map((a) =>
+        a.id === activityId ? { ...a, status, completedAt: nextCompletedAt } : a
       )
     );
 
     const res = await updateDailyActivityAction({ activityId, status });
     if (!res.success) {
       setActivities(previous);
+      setAllActivities(previousAll);
       toast.error(res.error ?? "Unable to update status.");
     }
   }
@@ -227,13 +340,18 @@ export function EndNoteShell({
     }
   ) {
     const previous = activities;
+    const previousAll = allActivities;
     setActivities((prev) =>
+      prev.map((a) => (a.id === activityId ? { ...a, ...patch } : a))
+    );
+    setAllActivities((prev) =>
       prev.map((a) => (a.id === activityId ? { ...a, ...patch } : a))
     );
 
     const res = await updateDailyActivityAction({ activityId, ...patch });
     if (!res.success) {
       setActivities(previous);
+      setAllActivities(previousAll);
       toast.error(res.error ?? "Unable to update activity.");
     } else {
       toast.success("Activity updated");
@@ -242,11 +360,14 @@ export function EndNoteShell({
 
   async function handleDeleteActivity(activityId: string) {
     const previous = activities;
+    const previousAll = allActivities;
     setActivities((prev) => prev.filter((a) => a.id !== activityId));
+    setAllActivities((prev) => prev.filter((a) => a.id !== activityId));
 
     const res = await deleteDailyActivityAction(activityId);
     if (!res.success) {
       setActivities(previous);
+      setAllActivities(previousAll);
       toast.error(res.error ?? "Unable to delete activity.");
     } else {
       toast.success("Activity removed");
@@ -276,7 +397,13 @@ export function EndNoteShell({
         a.id === activityId ? { ...a, status: "postponed", completedAt: null } : a
       )
     );
+    setAllActivities((prev) =>
+      prev.map((a) =>
+        a.id === activityId ? { ...a, status: "postponed", completedAt: null } : a
+      )
+    );
     setPostponeTarget(null);
+    router.refresh();
     toast.success(
       `Moved to ${format(parseISO(targetDate), "MMM d, yyyy")} with history preserved`
     );
@@ -320,6 +447,7 @@ export function EndNoteShell({
   }
 
   const isToday = seed.selectedDate === seed.todayDate;
+  const isFutureDate = seed.selectedDate > seed.todayDate;
 
   return (
     <div className="space-y-6">
@@ -462,10 +590,18 @@ export function EndNoteShell({
                 Database persistence is not connected yet
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Ensure Supabase environment variables are configured and
-                migrations 000001–000009 are applied to enable saving END Notes,
-                tasks, and private attachments.
+                Apply migrations{" "}
+                <code>20261129000003_end_note_and_tasks.sql</code>,{" "}
+                <code>20261129000006_harden_fk_ownership_and_audit_immutability.sql</code>
+                , and <code>20261129000009_daily_note_custom_sections.sql</code>{" "}
+                in your Supabase SQL Editor to enable saving END Notes, tasks,
+                and attachments.
               </p>
+              {seed.persistenceError && (
+                <p className="mt-1.5 text-xs font-mono text-warning">
+                  Details: {seed.persistenceError}
+                </p>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -476,18 +612,34 @@ export function EndNoteShell({
         onValueChange={handleTabChange}
         className="space-y-5"
       >
-        <TabsList className="grid w-full grid-cols-3 sm:w-auto sm:inline-grid">
-          <TabsTrigger value="plan" className="gap-1.5">
-            <Sun className="h-4 w-4" />
-            <span>Today&apos;s Plan</span>
+        <TabsList className="grid w-full grid-cols-2 gap-2 sm:inline-flex sm:w-auto sm:gap-3 bg-transparent p-0 group-data-horizontal/tabs:h-auto">
+          <TabsTrigger
+            value="plan"
+            className="h-10 gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs sm:text-sm font-medium text-muted-foreground shadow-2xs transition-all hover:border-primary/40 hover:text-foreground data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm dark:data-active:border-primary dark:data-active:bg-primary dark:data-active:text-primary-foreground"
+          >
+            <Sun className="h-4 w-4 shrink-0" />
+            <span className="truncate">Today&apos;s Plan</span>
           </TabsTrigger>
-          <TabsTrigger value="eod" className="gap-1.5">
-            <MoonStar className="h-4 w-4" />
-            <span>End of Day</span>
+          <TabsTrigger
+            value="eod"
+            className="h-10 gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs sm:text-sm font-medium text-muted-foreground shadow-2xs transition-all hover:border-primary/40 hover:text-foreground data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm dark:data-active:border-primary dark:data-active:bg-primary dark:data-active:text-primary-foreground"
+          >
+            <MoonStar className="h-4 w-4 shrink-0" />
+            <span className="truncate">End of Day</span>
           </TabsTrigger>
-          <TabsTrigger value="all" className="gap-1.5">
-            <Archive className="h-4 w-4" />
-            <span>All END Notes</span>
+          <TabsTrigger
+            value="tasks"
+            className="h-10 gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs sm:text-sm font-medium text-muted-foreground shadow-2xs transition-all hover:border-primary/40 hover:text-foreground data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm dark:data-active:border-primary dark:data-active:bg-primary dark:data-active:text-primary-foreground"
+          >
+            <ListTodo className="h-4 w-4 shrink-0" />
+            <span className="truncate">All Tasks</span>
+          </TabsTrigger>
+          <TabsTrigger
+            value="all"
+            className="h-10 gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs sm:text-sm font-medium text-muted-foreground shadow-2xs transition-all hover:border-primary/40 hover:text-foreground data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm dark:data-active:border-primary dark:data-active:bg-primary dark:data-active:text-primary-foreground"
+          >
+            <Archive className="h-4 w-4 shrink-0" />
+            <span className="truncate">All END Notes</span>
           </TabsTrigger>
         </TabsList>
 
@@ -503,38 +655,165 @@ export function EndNoteShell({
           />
         </TabsContent>
 
-        <TabsContent value="eod">
-          <EndOfDayTab
-            draft={draft}
-            activities={activities}
-            attachments={attachments}
-            isMutating={isMutating || !seed.persistenceReady}
-            isUploading={isUploading}
-            onDraftChange={handleDraftChange}
-            onCreateActivity={handleCreateActivity}
+        <TabsContent value="eod" className="space-y-6">
+          {isFutureDate ? (
+            <Card className="border-border/80 shadow-2xs">
+              <CardContent className="flex flex-col items-center justify-center gap-3 p-8 text-center">
+                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">
+                  <Clock className="h-5 w-5" />
+                </div>
+                <div className="space-y-1 max-w-md">
+                  <h3 className="text-base font-semibold">
+                    {format(parseISO(seed.selectedDate), "MMMM d, yyyy")} is a
+                    future date
+                  </h3>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    End of Day reflections are for today or past dates once the
+                    day unfolds. You can still plan upcoming tasks for this date
+                    in Today&apos;s Plan, or jump back to Today.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleTabChange("plan")}
+                  >
+                    Plan tasks for this date
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => void navigateToDate(seed.todayDate, "eod")}
+                  >
+                    Go to Today
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ) : (
+            <>
+              <EndOfDayTab
+                draft={draft}
+                activities={activities}
+                attachments={attachments}
+                isMutating={isMutating || !seed.persistenceReady}
+                isUploading={isUploading}
+                onDraftChange={handleDraftChange}
+                onCreateActivity={handleCreateActivity}
+                onStatusChange={handleStatusChange}
+                onUpdateActivity={handleUpdateActivity}
+                onDeleteActivity={handleDeleteActivity}
+                onPostponeClick={setPostponeTarget}
+                onQuickPostponeTomorrow={handleQuickPostponeTomorrow}
+                onUploadAttachment={handleUploadAttachment}
+                onDeleteAttachment={handleDeleteAttachment}
+              />
+
+              {seed.persistenceReady && (
+                <Card className="border-border/80 bg-card/95 shadow-2xs">
+                  <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      {saveStatus === "saving" && (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                          <span>Saving your End of Day journal...</span>
+                        </>
+                      )}
+                      {saveStatus === "saved" && (
+                        <>
+                          <Check className="h-4 w-4 text-success" />
+                          <span>
+                            All End of Day changes are saved automatically.
+                          </span>
+                        </>
+                      )}
+                      {saveStatus === "dirty" && (
+                        <>
+                          <Clock className="h-4 w-4 text-warning" />
+                          <span>
+                            Unsaved changes (autosaves shortly, or click Save).
+                          </span>
+                        </>
+                      )}
+                      {saveStatus === "error" && (
+                        <>
+                          <AlertCircle className="h-4 w-4 text-destructive" />
+                          <span>
+                            Failed to save. Click Save End of Day to retry.
+                          </span>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={saveStatus === "saving"}
+                        onClick={() => void persistDraft(latestDraftRef.current)}
+                        className="gap-1.5"
+                      >
+                        <Save className="h-4 w-4" />
+                        Save End of Day
+                      </Button>
+                      {lifecycleStatus !== "reviewed" ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={saveStatus === "saving"}
+                          onClick={() =>
+                            void persistDraft(latestDraftRef.current, "reviewed")
+                          }
+                          className="gap-1.5"
+                        >
+                          <CheckCircle2 className="h-4 w-4" />
+                          Mark as Reviewed
+                        </Button>
+                      ) : (
+                        <Badge variant="default" className="h-8 gap-1 px-3">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Reviewed
+                        </Badge>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+            </>
+          )}
+        </TabsContent>
+
+        <TabsContent value="tasks">
+          <AllTasksTab
+            allActivities={allActivities}
+            todayDate={seed.todayDate}
             onStatusChange={handleStatusChange}
             onUpdateActivity={handleUpdateActivity}
             onDeleteActivity={handleDeleteActivity}
             onPostponeClick={setPostponeTarget}
-            onQuickPostponeTomorrow={handleQuickPostponeTomorrow}
-            onUploadAttachment={handleUploadAttachment}
-            onDeleteAttachment={handleDeleteAttachment}
+            onOpenDate={(dateStr, targetTab = "plan") =>
+              void navigateToDate(dateStr, targetTab)
+            }
           />
         </TabsContent>
 
         <TabsContent value="all">
           <AllEndNotesTab
-            summaries={seed.summaries}
+            summaries={liveSummaries}
             selectedDate={seed.selectedDate}
             todayDate={seed.todayDate}
             onOpenDate={(dateStr, targetTab = "eod") =>
-              navigateToDate(dateStr, targetTab)
+              void navigateToDate(dateStr, targetTab)
             }
           />
         </TabsContent>
       </Tabs>
 
       <PostponeDialog
+        key={postponeTarget?.id ?? "none"}
         activity={postponeTarget}
         open={Boolean(postponeTarget)}
         isSubmitting={isMutating}

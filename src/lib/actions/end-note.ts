@@ -3,7 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { requireAuthenticatedUser } from "@/lib/services/auth.service";
 import {
+  carryForwardActivityToDate,
+  carryForwardPendingForNote,
   ensureDailyNoteForDate,
+  getEndNoteDetailByDate,
   PRIVATE_END_NOTE_BUCKET,
 } from "@/lib/services/end-note.service";
 import { resolveUserProfileSummary } from "@/lib/services/profile.service";
@@ -21,6 +24,7 @@ import {
 import type {
   DailyActivityRecord,
   DailyNoteLifecycleStatus,
+  DailyNoteRecord,
   EndNoteAttachment,
 } from "@/types/end-note";
 
@@ -42,7 +46,14 @@ const MAX_ATTACHMENT_BYTES = 26214400; // 25 MB (matches storage bucket limit)
 
 export async function saveDailyNoteAction(
   input: SaveDailyNoteInput
-): Promise<EndNoteActionResult<{ updatedAt: string; lifecycleStatus: DailyNoteLifecycleStatus }>> {
+): Promise<
+  EndNoteActionResult<{
+    updatedAt: string;
+    lifecycleStatus: DailyNoteLifecycleStatus;
+    carriedForwardCount: number;
+    carriedTargetDate?: string;
+  }>
+> {
   const user = await requireAuthenticatedUser("/login");
   const parsed = saveDailyNoteSchema.safeParse(input);
 
@@ -91,7 +102,7 @@ export async function saveDailyNoteAction(
     .update(patch)
     .eq("id", d.noteId)
     .eq("user_id", user.id)
-    .select("updated_at, lifecycle_status")
+    .select("updated_at, lifecycle_status, local_date, timezone")
     .single();
 
   // Graceful fallback if custom_sections column hasn't been migrated yet
@@ -107,7 +118,7 @@ export async function saveDailyNoteAction(
       .update(patchWithoutCustom)
       .eq("id", d.noteId)
       .eq("user_id", user.id)
-      .select("updated_at, lifecycle_status")
+      .select("updated_at, lifecycle_status, local_date, timezone")
       .single();
     data = retry.data;
     error = retry.error;
@@ -120,6 +131,22 @@ export async function saveDailyNoteAction(
     };
   }
 
+  let carriedForwardCount = 0;
+  let carriedTargetDate: string | undefined;
+
+  if (d.lifecycleStatus === "reviewed") {
+    const rollover = await carryForwardPendingForNote(
+      user.id,
+      d.noteId,
+      data.local_date as string,
+      (data.timezone as string) || "Asia/Kolkata"
+    );
+    carriedForwardCount = rollover.carriedCount;
+    if (carriedForwardCount > 0) {
+      carriedTargetDate = rollover.targetDate;
+    }
+  }
+
   revalidatePath("/end-note");
   revalidatePath("/home");
 
@@ -128,6 +155,8 @@ export async function saveDailyNoteAction(
     data: {
       updatedAt: data.updated_at as string,
       lifecycleStatus: data.lifecycle_status as DailyNoteLifecycleStatus,
+      carriedForwardCount,
+      carriedTargetDate,
     },
   };
 }
@@ -408,188 +437,26 @@ export async function postponeActivityAction(
     };
   }
 
-  const { activityId, targetDate, reason } = parsed.data;
-  const supabase = await createClient();
-
-  const { data: activity, error: actErr } = await supabase
-    .from("daily_activities")
-    .select(
-      "id, daily_note_id, task_id, title, notes, activity_kind, priority, status, scheduled_date, is_focus"
-    )
-    .eq("id", activityId)
-    .eq("user_id", user.id)
-    .is("archived_at", null)
-    .maybeSingle();
-
-  if (actErr || !activity) {
-    return { success: false, error: "Activity not found." };
-  }
-
-  const fromDate = activity.scheduled_date as string;
-  if (targetDate === fromDate) {
-    return {
-      success: false,
-      error: "Choose a different date to postpone this activity.",
-    };
-  }
-
   const profile = await resolveUserProfileSummary(user);
-  const { note: targetNote, persistenceReady } = await ensureDailyNoteForDate(
-    user.id,
-    targetDate,
-    profile.timezone
-  );
+  const res = await carryForwardActivityToDate({
+    userId: user.id,
+    activityId: parsed.data.activityId,
+    targetDate: parsed.data.targetDate,
+    timezone: profile.timezone,
+    reason: parsed.data.reason,
+  });
 
-  if (!persistenceReady || !targetNote) {
+  if (!res.success || !res.targetDate) {
     return {
       success: false,
-      error: "Unable to initialize target date's END Note.",
+      error: res.error ?? "Unable to postpone activity.",
     };
   }
-
-  let taskId = activity.task_id as string | null;
-  let nextPostponementCount = 1;
-
-  if (!taskId) {
-    // Promote standalone activity to a canonical task so original_scheduled_date and postponement_count are preserved
-    const { data: createdTask, error: taskCreateErr } = await supabase
-      .from("tasks")
-      .insert({
-        user_id: user.id,
-        title: activity.title as string,
-        description: (activity.notes as string | null) ?? null,
-        priority: activity.priority as string,
-        status: "pending",
-        source: "end_note",
-        original_scheduled_date: fromDate,
-        current_scheduled_date: targetDate,
-        postponement_count: 1,
-      })
-      .select("id")
-      .single();
-
-    if (taskCreateErr || !createdTask) {
-      return {
-        success: false,
-        error: taskCreateErr?.message ?? "Unable to create canonical task.",
-      };
-    }
-
-    taskId = createdTask.id as string;
-  } else {
-    const { data: existingTask } = await supabase
-      .from("tasks")
-      .select("postponement_count")
-      .eq("id", taskId)
-      .eq("user_id", user.id)
-      .single();
-
-    nextPostponementCount =
-      Number(existingTask?.postponement_count ?? 0) + 1;
-
-    await supabase
-      .from("tasks")
-      .update({
-        current_scheduled_date: targetDate,
-        status: "pending",
-        completed_at: null,
-        postponement_count: nextPostponementCount,
-      })
-      .eq("id", taskId)
-      .eq("user_id", user.id);
-  }
-
-  // Mark current day's activity as postponed (and attach task_id if newly promoted)
-  await supabase
-    .from("daily_activities")
-    .update({
-      task_id: taskId,
-      status: "postponed",
-      completed_at: null,
-    })
-    .eq("id", activityId)
-    .eq("user_id", user.id);
-
-  // Prevent duplicating the same canonical task on targetDate (respects daily_activities_task_date_uidx)
-  const { data: existingTargetActivity } = await supabase
-    .from("daily_activities")
-    .select("id")
-    .eq("user_id", user.id)
-    .eq("task_id", taskId)
-    .eq("scheduled_date", targetDate)
-    .is("archived_at", null)
-    .maybeSingle();
-
-  let targetActivityId: string | null = null;
-
-  if (existingTargetActivity?.id) {
-    await supabase
-      .from("daily_activities")
-      .update({
-        daily_note_id: targetNote.id,
-        carried_from_activity_id: activityId,
-        status: "pending",
-        completed_at: null,
-      })
-      .eq("id", existingTargetActivity.id)
-      .eq("user_id", user.id);
-    targetActivityId = existingTargetActivity.id as string;
-  } else {
-    const { data: insertedTarget, error: insertTargetErr } = await supabase
-      .from("daily_activities")
-      .insert({
-        user_id: user.id,
-        daily_note_id: targetNote.id,
-        task_id: taskId,
-        carried_from_activity_id: activityId,
-        title: activity.title as string,
-        notes: (activity.notes as string | null) ?? null,
-        activity_kind: "planned",
-        section_key: "todays_plan",
-        scheduled_date: targetDate,
-        priority: activity.priority as string,
-        status: "pending",
-        is_focus: Boolean(activity.is_focus),
-      })
-      .select("id")
-      .single();
-
-    if (insertTargetErr) {
-      return { success: false, error: insertTargetErr.message };
-    }
-    targetActivityId = insertedTarget?.id as string;
-  }
-
-  // Append-only audit log in task_history
-  await supabase.from("task_history").insert([
-    {
-      user_id: user.id,
-      task_id: taskId,
-      daily_activity_id: activityId,
-      event_type: "postponed",
-      from_date: fromDate,
-      to_date: targetDate,
-      previous_status: activity.status as string,
-      new_status: "postponed",
-      reason: reason || null,
-    },
-    {
-      user_id: user.id,
-      task_id: taskId,
-      daily_activity_id: targetActivityId,
-      event_type: "carried_forward",
-      from_date: fromDate,
-      to_date: targetDate,
-      previous_status: "postponed",
-      new_status: "pending",
-      reason: reason || null,
-    },
-  ]);
 
   revalidatePath("/end-note");
   revalidatePath("/home");
 
-  return { success: true, data: { targetDate } };
+  return { success: true, data: { targetDate: res.targetDate } };
 }
 
 export async function uploadDailyNoteAttachmentAction(
@@ -730,4 +597,61 @@ export async function deleteDailyNoteAttachmentAction(
 
   revalidatePath("/end-note");
   return { success: true };
+}
+
+export async function createDashboardTaskAction(input: {
+  scheduledDate: string;
+  title: string;
+  description?: string;
+  priority: "low" | "medium" | "high";
+  isFocus?: boolean;
+}): Promise<EndNoteActionResult<DailyActivityRecord>> {
+  const user = await requireAuthenticatedUser("/login");
+  const profile = await resolveUserProfileSummary(user);
+  const { note, persistenceReady } = await ensureDailyNoteForDate(
+    user.id,
+    input.scheduledDate,
+    profile.timezone
+  );
+
+  if (!persistenceReady || !note) {
+    return {
+      success: false,
+      error: "Unable to initialize daily note for this date.",
+    };
+  }
+
+  return createDailyActivityAction({
+    dailyNoteId: note.id,
+    scheduledDate: input.scheduledDate,
+    title: input.title,
+    notes: input.description,
+    activityKind: "planned",
+    priority: input.priority,
+    status: "pending",
+    isFocus: Boolean(input.isFocus),
+  });
+}
+
+export async function getEndNoteDetailAction(localDate: string): Promise<
+  EndNoteActionResult<{
+    note: DailyNoteRecord;
+    activities: DailyActivityRecord[];
+    attachments: EndNoteAttachment[];
+  }>
+> {
+  const user = await requireAuthenticatedUser("/login");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(localDate)) {
+    return { success: false, error: "Invalid calendar date." };
+  }
+
+  const detail = await getEndNoteDetailByDate(user.id, localDate);
+  if (!detail) {
+    return {
+      success: false,
+      error: "No END Note found for this date.",
+    };
+  }
+
+  return { success: true, data: detail };
 }

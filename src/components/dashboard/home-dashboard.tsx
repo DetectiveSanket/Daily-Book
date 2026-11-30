@@ -11,7 +11,6 @@ import {
   Plus,
   Search,
   Sparkles,
-  Star,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -24,7 +23,11 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { updateDailyActivityAction } from "@/lib/actions/end-note";
+import {
+  createDashboardTaskAction,
+  updateDailyActivityAction,
+} from "@/lib/actions/end-note";
+import { getDayRatingOption } from "@/lib/constants/day-rating";
 import { getSloganForDay } from "@/lib/constants/slogans";
 import {
   buildWeeklyActivitySeries,
@@ -151,9 +154,10 @@ export function HomeDashboard({
   const UUID_RE =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-  function addTask(input: CreateTaskInput) {
+  async function addTask(input: CreateTaskInput) {
+    const tempId = `task-${Date.now()}`;
     const newTask: DashboardTask = {
-      id: `task-${Date.now()}`,
+      id: tempId,
       title: input.title,
       description: input.description || undefined,
       priority: input.priority,
@@ -166,6 +170,27 @@ export function HomeDashboard({
     if (input.scheduledDate !== selectedDate) {
       setSelectedDate(input.scheduledDate);
     }
+
+    if (seed.persistenceReady) {
+      const res = await createDashboardTaskAction({
+        scheduledDate: input.scheduledDate,
+        title: input.title,
+        description: input.description,
+        priority: input.priority,
+        isFocus: input.category === "Deep Work",
+      });
+      if (res.success && res.data) {
+        setTasks((prev) =>
+          prev.map((t) => (t.id === tempId ? { ...t, id: res.data!.id } : t))
+        );
+        toast.success("Task saved");
+      } else {
+        setTasks((prev) => prev.filter((t) => t.id !== tempId));
+        toast.error(res.error ?? "Unable to save task.");
+      }
+      return;
+    }
+
     toast.success("Task added");
   }
 
@@ -452,12 +477,15 @@ export function HomeDashboard({
                       {selectedNote.mood}
                     </Badge>
                   )}
-                  {selectedNote?.dayRating && (
-                    <Badge variant="outline" className="gap-1 text-[10px]">
-                      <Star className="h-3 w-3 fill-warning text-warning" />
-                      {selectedNote.dayRating}/5
-                    </Badge>
-                  )}
+                  {(() => {
+                    const ratingOpt = getDayRatingOption(selectedNote?.dayRating);
+                    return ratingOpt ? (
+                      <Badge variant="outline" className="gap-1 text-[10px]">
+                        <span>{ratingOpt.emoji}</span>
+                        <span>{ratingOpt.label}</span>
+                      </Badge>
+                    ) : null;
+                  })()}
                 </div>
                 <CardDescription>
                   {metrics.todayCompleted} completed &middot;{" "}
@@ -531,12 +559,15 @@ export function HomeDashboard({
                           <span className="font-semibold text-primary">
                             {format(parseISO(note.date), "MMM d")}
                           </span>
-                          {note.dayRating && (
-                            <span className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground">
-                              <Star className="h-2.5 w-2.5 fill-warning text-warning" />
-                              {note.dayRating}
-                            </span>
-                          )}
+                          {(() => {
+                            const ratingOpt = getDayRatingOption(note.dayRating);
+                            return ratingOpt ? (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground">
+                                <span>{ratingOpt.emoji}</span>
+                                <span>{ratingOpt.value}/5</span>
+                              </span>
+                            ) : null;
+                          })()}
                         </div>
                         <p className="mt-1 truncate font-medium text-foreground group-hover:text-primary">
                           {note.title || "Daily reflection"}
