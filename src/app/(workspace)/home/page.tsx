@@ -6,16 +6,21 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { requireAuthenticatedUser } from "@/lib/services/auth.service";
 import { homeDashboardService } from "@/lib/services/dashboard.service";
 import { ensureProfileForUser } from "@/lib/services/profile.service";
-import { getLocalDateInTimezone } from "@/lib/utils/date";
+import { getLocalDateInTimezone, isValidIsoDate } from "@/lib/utils/date";
 
 export const metadata: Metadata = {
   title: "Home | Personal Growth OS",
 };
 
-async function HomeContent() {
+async function HomeContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ date?: string; task?: string }>;
+}) {
   await connection();
   const user = await requireAuthenticatedUser("/login");
   const profile = await ensureProfileForUser(user);
+  const params = await searchParams;
 
   const displayName =
     profile?.display_name ??
@@ -31,13 +36,24 @@ async function HomeContent() {
     user.id,
     todayLocal
   );
+  const initialDate = isValidIsoDate(params.date) ? params.date : seed.initialDate;
 
   return (
-    <HomeDashboard seed={seed} displayName={displayName} timezone={timezone} />
+    <HomeDashboard
+      key={`${initialDate}-${params.task ?? "default"}`}
+      seed={{ ...seed, initialDate }}
+      displayName={displayName}
+      timezone={timezone}
+      highlightTaskId={params.task ?? null}
+    />
   );
 }
 
-export default function HomePage() {
+export default function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ date?: string; task?: string }>;
+}) {
   return (
     <Suspense
       fallback={
@@ -51,7 +67,7 @@ export default function HomePage() {
         </div>
       }
     >
-      <HomeContent />
+      <HomeContent searchParams={searchParams} />
     </Suspense>
   );
 }

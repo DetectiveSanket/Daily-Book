@@ -1,22 +1,62 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
-import { ModulePlaceholder } from "@/components/shared/module-placeholder";
+import { connection } from "next/server";
+import { InboxDashboard } from "@/components/inbox/inbox-dashboard";
+import { Skeleton } from "@/components/ui/skeleton";
+import { requireAuthenticatedUser } from "@/lib/services/auth.service";
+import { getInboxDashboardSeed } from "@/lib/services/inbox.service";
+import { ensureProfileForUser } from "@/lib/services/profile.service";
+import { getLocalDateInTimezone } from "@/lib/utils/date";
 
 export const metadata: Metadata = {
   title: "Inbox | Personal Growth OS",
 };
 
-export default function InboxPage() {
+async function InboxContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ item?: string }>;
+}) {
+  await connection();
+  const user = await requireAuthenticatedUser("/login");
+  const profile = await ensureProfileForUser(user);
+  const params = await searchParams;
+  const timezone = profile?.timezone ?? "Asia/Kolkata";
+  const todayDate = getLocalDateInTimezone(timezone);
+
+  const seed = await getInboxDashboardSeed(user.id, todayDate);
+
   return (
-    <ModulePlaceholder
-      title="Quick Capture / Inbox"
-      phase="Phase 1–3"
-      description="Capture tasks, learning ideas, notes, and reminder candidates with zero friction before sorting."
-      plannedCapabilities={[
-        "Instant capture of unstructured thoughts",
-        "Convert items to canonical Tasks or LearningItems",
-        "Preserve capture timestamp and original text",
-        "Processed / archived inbox triage workflow",
-      ]}
+    <InboxDashboard
+      key={params.item ?? "default"}
+      seed={seed}
+      initialItemId={params.item ?? null}
     />
+  );
+}
+
+export default function InboxPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ item?: string }>;
+}) {
+  return (
+    <Suspense
+      fallback={
+        <div className="space-y-6">
+          <Skeleton className="h-20 w-full rounded-xl" />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Skeleton className="h-20 w-full rounded-xl" />
+            <Skeleton className="h-20 w-full rounded-xl" />
+            <Skeleton className="h-20 w-full rounded-xl" />
+            <Skeleton className="h-20 w-full rounded-xl" />
+          </div>
+          <Skeleton className="h-28 w-full rounded-xl" />
+          <Skeleton className="h-44 w-full rounded-xl" />
+        </div>
+      }
+    >
+      <InboxContent searchParams={searchParams} />
+    </Suspense>
   );
 }

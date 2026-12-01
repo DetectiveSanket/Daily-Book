@@ -4,6 +4,7 @@ export interface NavItemConfig {
   icon:
     | "home"
     | "notebook-pen"
+    | "target"
     | "graduation-cap"
     | "inbox"
     | "flag"
@@ -26,6 +27,12 @@ export const WORKSPACE_NAV_ITEMS: NavItemConfig[] = [
     href: "/end-note",
     icon: "notebook-pen",
     description: "Today's Plan, End of Day, and All End Notes",
+  },
+  {
+    title: "Tomorrow's Focus",
+    href: "/tomorrows-focus",
+    icon: "target",
+    description: "Top 3 priorities and plan for tomorrow",
   },
   {
     title: "Learning",

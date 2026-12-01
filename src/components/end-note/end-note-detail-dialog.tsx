@@ -11,6 +11,7 @@ import {
   Lightbulb,
   Loader2,
   Paperclip,
+  Repeat,
   Sparkles,
   Star,
 } from "lucide-react";
@@ -120,6 +121,15 @@ function ActivityReadOnlyGroup({
                     ? "Carried forward"
                     : item.status.replace("_", " ")}
                 </Badge>
+                {item.recurrenceRuleId && (
+                  <Badge
+                    variant="outline"
+                    className="gap-1 border-primary/35 bg-primary/10 text-[10px] text-primary"
+                  >
+                    <Repeat className="h-2.5 w-2.5" />
+                    Recurring
+                  </Badge>
+                )}
                 {((item.originalScheduledDate &&
                   item.originalScheduledDate !== item.scheduledDate) ||
                   item.carriedFromActivityId) && (

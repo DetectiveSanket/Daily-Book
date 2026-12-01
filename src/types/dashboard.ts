@@ -2,6 +2,8 @@ import type {
   DailyNoteLifecycleStatus,
   DailyNoteMood,
 } from "@/types/end-note";
+import type { InboxSummarySeed } from "@/types/inbox";
+import type { HomeTomorrowsFocusSummary } from "@/types/tomorrows-focus";
 
 export type DashboardTaskStatus =
   | "pending"
@@ -68,6 +70,8 @@ export interface HomeDashboardSeed {
   categories: DashboardCategory[];
   dailyNotes: DailyNotePreview[];
   quickTips: string[];
+  inboxSummary?: InboxSummarySeed;
+  tomorrowsFocus?: HomeTomorrowsFocusSummary;
 }
 
 export interface HomeDashboardRepository {

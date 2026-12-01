@@ -14,11 +14,14 @@ import {
   subMonths,
 } from "date-fns";
 import {
+  ArrowUpDown,
   ArrowUpRight,
+  CalendarArrowUp,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
   ListTodo,
+  Repeat,
   Search,
   X,
 } from "lucide-react";
@@ -49,6 +52,7 @@ export function AllTasksTab({
   onUpdateActivity,
   onDeleteActivity,
   onPostponeClick,
+  onHistoryClick,
   onOpenDate,
 }: {
   allActivities: DailyActivityRecord[];
@@ -65,6 +69,7 @@ export function AllTasksTab({
   ) => void;
   onDeleteActivity: (activityId: string) => void;
   onPostponeClick: (activity: DailyActivityRecord) => void;
+  onHistoryClick?: (activity: DailyActivityRecord) => void;
   onOpenDate: (date: string, targetTab?: "plan" | "eod") => void;
 }) {
   const [viewMonth, setViewMonth] = useState<Date>(() =>
@@ -75,6 +80,11 @@ export function AllTasksTab({
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [kindFilter, setKindFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
+  const [postponedOnly, setPostponedOnly] = useState(false);
+  const [recurringOnly, setRecurringOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<"date_desc" | "most_postponed">(
+    "date_desc"
+  );
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
 
@@ -123,6 +133,8 @@ export function AllTasksTab({
         return false;
       if (priorityFilter !== "all" && item.priority !== priorityFilter)
         return false;
+      if (postponedOnly && item.postponementCount <= 0) return false;
+      if (recurringOnly && !item.recurrenceRuleId) return false;
       if (q) {
         const haystack = `${item.title} ${item.notes} ${item.scheduledDate}`.toLowerCase();
         if (!haystack.includes(q)) return false;
@@ -137,8 +149,23 @@ export function AllTasksTab({
     statusFilter,
     kindFilter,
     priorityFilter,
+    postponedOnly,
+    recurringOnly,
     searchQuery,
   ]);
+
+  const sortedMostPostponed = useMemo(() => {
+    if (sortBy !== "most_postponed") return [];
+    return [...filteredTasks].sort((a, b) => {
+      if (b.postponementCount !== a.postponementCount) {
+        return b.postponementCount - a.postponementCount;
+      }
+      if (b.scheduledDate !== a.scheduledDate) {
+        return b.scheduledDate.localeCompare(a.scheduledDate);
+      }
+      return a.sortOrder - b.sortOrder;
+    });
+  }, [filteredTasks, sortBy]);
 
   const groupedByDate = useMemo(() => {
     const groups = new Map<string, DailyActivityRecord[]>();
@@ -170,6 +197,9 @@ export function AllTasksTab({
       statusFilter !== "all" ||
       kindFilter !== "all" ||
       priorityFilter !== "all" ||
+      postponedOnly ||
+      recurringOnly ||
+      sortBy !== "date_desc" ||
       fromDate ||
       toDate
   );
@@ -180,6 +210,9 @@ export function AllTasksTab({
     setStatusFilter("all");
     setKindFilter("all");
     setPriorityFilter("all");
+    setPostponedOnly(false);
+    setRecurringOnly(false);
+    setSortBy("date_desc");
     setFromDate("");
     setToDate("");
   }
@@ -386,9 +419,43 @@ export function AllTasksTab({
                 <option value="medium">Medium</option>
                 <option value="low">Low</option>
               </select>
+
+              <select
+                aria-label="Sort tasks"
+                value={sortBy}
+                onChange={(e) =>
+                  setSortBy(e.target.value as "date_desc" | "most_postponed")
+                }
+                className="h-9 rounded-lg border border-input bg-background px-2.5 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <option value="date_desc">Sort: Newest date</option>
+                <option value="most_postponed">Sort: Most postponed</option>
+              </select>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs">
+              <Button
+                type="button"
+                variant={postponedOnly ? "default" : "outline"}
+                size="xs"
+                onClick={() => setPostponedOnly((prev) => !prev)}
+                aria-pressed={postponedOnly}
+                className="gap-1.5"
+              >
+                <CalendarArrowUp className="h-3.5 w-3.5" />
+                Has postponements
+              </Button>
+              <Button
+                type="button"
+                variant={recurringOnly ? "default" : "outline"}
+                size="xs"
+                onClick={() => setRecurringOnly((prev) => !prev)}
+                aria-pressed={recurringOnly}
+                className="gap-1.5"
+              >
+                <Repeat className="h-3.5 w-3.5" />
+                Recurring only
+              </Button>
               <span className="text-muted-foreground">Date range:</span>
               <Input
                 type="date"
@@ -426,7 +493,7 @@ export function AllTasksTab({
           </CardContent>
         </Card>
 
-        {groupedByDate.length === 0 ? (
+        {filteredTasks.length === 0 ? (
           <Card className="border-border/80 shadow-2xs">
             <CardContent className="p-8 text-center">
               <p className="text-sm font-medium">
@@ -439,6 +506,50 @@ export function AllTasksTab({
                   ? "Try clearing your date, status, or search filters."
                   : "Add planned tasks in Today's Plan or unplanned activities in End of Day."}
               </p>
+            </CardContent>
+          </Card>
+        ) : sortBy === "most_postponed" ? (
+          <Card className="border-border/80 shadow-2xs">
+            <CardHeader className="pb-2.5">
+              <CardTitle className="flex items-center gap-2 text-sm font-semibold text-primary">
+                <ArrowUpDown className="h-4 w-4" />
+                Sorted by Most Postponed ({sortedMostPostponed.length})
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Tasks ranked by highest postponement count, then most recent date.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 pt-0">
+              {sortedMostPostponed.map((item) => (
+                <div key={item.id} className="space-y-1">
+                  <div className="flex items-center justify-between px-1 text-[11px] text-muted-foreground">
+                    <span>
+                      {format(parseISO(item.scheduledDate), "EEE, MMM d, yyyy")}
+                      {item.scheduledDate === todayDate ? " · Today" : ""}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenDate(item.scheduledDate, "plan")}
+                      className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline"
+                    >
+                      Open day
+                      <ArrowUpRight className="h-3 w-3" />
+                    </button>
+                  </div>
+                  <ActivityItemRow
+                    activity={item}
+                    pendingLabel={
+                      item.activityKind === "planned" ? "Planned" : "Pending"
+                    }
+                    showFocusToggle
+                    onStatusChange={onStatusChange}
+                    onUpdate={onUpdateActivity}
+                    onDelete={onDeleteActivity}
+                    onPostponeClick={onPostponeClick}
+                    onHistoryClick={onHistoryClick}
+                  />
+                </div>
+              ))}
             </CardContent>
           </Card>
         ) : (
@@ -480,6 +591,7 @@ export function AllTasksTab({
                       onUpdate={onUpdateActivity}
                       onDelete={onDeleteActivity}
                       onPostponeClick={onPostponeClick}
+                      onHistoryClick={onHistoryClick}
                     />
                   ))}
                 </CardContent>

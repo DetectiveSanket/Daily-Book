@@ -1,22 +1,66 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
-import { ModulePlaceholder } from "@/components/shared/module-placeholder";
+import { connection } from "next/server";
+import { LearningDashboard } from "@/components/learning/learning-dashboard";
+import { Skeleton } from "@/components/ui/skeleton";
+import { requireAuthenticatedUser } from "@/lib/services/auth.service";
+import { getLearningWorkspaceSeed } from "@/lib/services/learning.service";
+import { resolveUserProfileSummary } from "@/lib/services/profile.service";
+import { getLocalDateInTimezone } from "@/lib/utils/date";
 
 export const metadata: Metadata = {
-  title: "Learning | Personal Growth OS",
+  title: "Learning & Exploring | Personal Growth OS",
 };
 
-export default function LearningPage() {
+async function LearningContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ item?: string }>;
+}) {
+  await connection();
+  const user = await requireAuthenticatedUser("/login");
+  const profile = await resolveUserProfileSummary(user);
+  const params = await searchParams;
+  const todayDate = getLocalDateInTimezone(profile.timezone);
+
+  const seed = await getLearningWorkspaceSeed(
+    user.id,
+    todayDate,
+    profile.timezone
+  );
+
   return (
-    <ModulePlaceholder
-      title="Learning / Exploration"
-      phase="Phase 2"
-      description="Capture topics to learn, organize by domains and categories, and maintain a dated learning journal."
-      plannedCapabilities={[
-        "Quick learning capture",
-        "Nested domains & categories",
-        "Independent status, priority & recommended flag",
-        "Dated learning journal entries & references",
-      ]}
+    <LearningDashboard
+      key={params.item ?? "default"}
+      seed={seed}
+      initialItemId={params.item ?? null}
     />
+  );
+}
+
+export default function LearningPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ item?: string }>;
+}) {
+  return (
+    <Suspense
+      fallback={
+        <div className="space-y-6">
+          <Skeleton className="h-24 w-full rounded-xl" />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <Skeleton className="h-20 w-full rounded-xl" />
+            <Skeleton className="h-20 w-full rounded-xl" />
+            <Skeleton className="h-20 w-full rounded-xl" />
+            <Skeleton className="h-20 w-full rounded-xl" />
+            <Skeleton className="h-20 w-full rounded-xl" />
+            <Skeleton className="h-20 w-full rounded-xl" />
+          </div>
+          <Skeleton className="h-96 w-full rounded-xl" />
+        </div>
+      }
+    >
+      <LearningContent searchParams={searchParams} />
+    </Suspense>
   );
 }

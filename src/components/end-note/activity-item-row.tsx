@@ -8,6 +8,7 @@ import {
   Circle,
   History,
   Pencil,
+  Repeat,
   Star,
   Trash2,
   X,
@@ -45,6 +46,7 @@ export function ActivityItemRow({
   onUpdate,
   onDelete,
   onPostponeClick,
+  onHistoryClick,
 }: {
   activity: DailyActivityRecord;
   pendingLabel?: string;
@@ -56,6 +58,7 @@ export function ActivityItemRow({
   ) => void;
   onDelete: (activityId: string) => void;
   onPostponeClick?: (activity: DailyActivityRecord) => void;
+  onHistoryClick?: (activity: DailyActivityRecord) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draftTitle, setDraftTitle] = useState(activity.title);
@@ -228,6 +231,16 @@ export function ActivityItemRow({
               </Badge>
             )}
 
+            {activity.recurrenceRuleId && (
+              <Badge
+                variant="outline"
+                className="h-5 gap-1 border-primary/35 bg-primary/10 px-1.5 text-[10px] text-primary"
+              >
+                <Repeat className="h-2.5 w-2.5" />
+                Recurring
+              </Badge>
+            )}
+
             {(showCarriedBadge || activity.carriedFromActivityId) && (
               <Badge
                 variant="outline"
@@ -281,6 +294,21 @@ export function ActivityItemRow({
                     activity.isFocus && "fill-current"
                   )}
                 />
+              </Button>
+            )}
+
+            {onHistoryClick && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={() => onHistoryClick(activity)}
+                title="View task & postponement history"
+                aria-label={`View history for ${activity.title}`}
+                className="h-8 sm:h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+              >
+                <History className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">History</span>
               </Button>
             )}
 

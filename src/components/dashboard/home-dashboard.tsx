@@ -52,10 +52,12 @@ export function HomeDashboard({
   seed,
   displayName,
   timezone,
+  highlightTaskId = null,
 }: {
   seed: HomeDashboardSeed;
   displayName: string;
   timezone: string;
+  highlightTaskId?: string | null;
 }) {
   const [tasks, setTasks] = useState<DashboardTask[]>(seed.tasks);
   const [selectedDate, setSelectedDate] = useState<string>(seed.initialDate);
@@ -426,12 +428,20 @@ export function HomeDashboard({
               ) : (
                 <div className="space-y-2.5">
                   {filteredTasks.map((task) => (
-                    <TaskCard
+                    <div
                       key={task.id}
-                      task={task}
-                      onToggleComplete={handleToggleComplete}
-                      onStatusChange={handleStatusChange}
-                    />
+                      className={
+                        highlightTaskId === task.id
+                          ? "rounded-xl ring-2 ring-primary ring-offset-2 ring-offset-background"
+                          : undefined
+                      }
+                    >
+                      <TaskCard
+                        task={task}
+                        onToggleComplete={handleToggleComplete}
+                        onStatusChange={handleStatusChange}
+                      />
+                    </div>
                   ))}
                 </div>
               )}
@@ -591,6 +601,8 @@ export function HomeDashboard({
             weeklyData={weeklyData}
             weekOffset={weekOffset}
             quickTips={seed.quickTips}
+            inboxSummary={seed.inboxSummary}
+            tomorrowsFocus={seed.tomorrowsFocus}
             onWeekOffsetChange={setWeekOffset}
           />
         </aside>

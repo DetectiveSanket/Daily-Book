@@ -25,7 +25,10 @@ async function EndNoteContent({
   const todayDate = getLocalDateInTimezone(profile.timezone);
   const selectedDate = isValidIsoDate(params.date) ? params.date : todayDate;
   const initialTab =
-    params.tab === "eod" || params.tab === "all" || params.tab === "tasks"
+    params.tab === "eod" ||
+    params.tab === "all" ||
+    params.tab === "tasks" ||
+    params.tab === "recurring"
       ? params.tab
       : "plan";
 

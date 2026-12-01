@@ -55,6 +55,8 @@ export interface DailyActivityRecord {
   id: string;
   dailyNoteId: string;
   taskId: string | null;
+  recurrenceRuleId: string | null;
+  occurrenceKey: string | null;
   carriedFromActivityId: string | null;
   title: string;
   notes: string;
@@ -104,6 +106,32 @@ export interface DailyNoteSummaryItem {
   updatedAt: string;
 }
 
+export type RecurrenceFrequency = "daily" | "weekly" | "monthly" | "yearly";
+
+export type RecurrenceEditScope = "future_only" | "entire_rule";
+
+export interface RecurrenceRuleRecord {
+  id: string;
+  userId: string;
+  templateTaskId: string | null;
+  title: string;
+  description: string;
+  category: string | null;
+  priority: ActivityPriority;
+  frequency: RecurrenceFrequency;
+  intervalCount: number;
+  weekdays: number[] | null;
+  dayOfMonth: number | null;
+  startDate: string; // YYYY-MM-DD
+  endDate: string | null; // YYYY-MM-DD
+  timezone: string;
+  isActive: boolean;
+  lastGeneratedDate: string | null;
+  nextGenerationAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface EndNoteWorkspaceSeed {
   todayDate: string; // User's current local date YYYY-MM-DD
   selectedDate: string; // Active note date YYYY-MM-DD
@@ -115,4 +143,31 @@ export interface EndNoteWorkspaceSeed {
   allActivities: DailyActivityRecord[];
   attachments: EndNoteAttachment[];
   summaries: DailyNoteSummaryItem[];
+  recurrenceRules: RecurrenceRuleRecord[];
+}
+
+export type TaskHistoryEventType =
+  | "created"
+  | "status_changed"
+  | "priority_changed"
+  | "rescheduled"
+  | "carried_forward"
+  | "postponed"
+  | "completed"
+  | "reopened"
+  | "archived";
+
+export interface TaskHistoryRecord {
+  id: string;
+  taskId: string | null;
+  dailyActivityId: string | null;
+  eventType: TaskHistoryEventType;
+  fromDate: string | null;
+  toDate: string | null;
+  previousStatus: string | null;
+  newStatus: string | null;
+  previousPriority: string | null;
+  newPriority: string | null;
+  reason: string | null;
+  createdAt: string;
 }

@@ -1,6 +1,9 @@
 import { format, subDays } from "date-fns";
 import { isSupabaseConfigured } from "@/lib/env";
+import { getHomeInboxSummary } from "@/lib/services/inbox.service";
+import { getHomeTomorrowsFocusSummary } from "@/lib/services/tomorrows-focus.service";
 import { createClient } from "@/lib/supabase/server";
+import { addDaysToIsoDate } from "@/lib/utils/date";
 import type {
   DashboardCategory,
   DailyNotePreview,
@@ -245,28 +248,33 @@ class SupabaseHomeDashboardRepository implements HomeDashboardRepository {
 
     const supabase = await createClient();
 
-    const [activitiesRes, notesRes] = await Promise.all([
-      supabase
-        .from("daily_activities")
-        .select(
-          "id, daily_note_id, title, notes, activity_kind, scheduled_date, priority, status, is_focus, completed_at, created_at"
-        )
-        .eq("user_id", userId)
-        .is("archived_at", null)
-        .neq("status", "cancelled")
-        .order("scheduled_date", { ascending: false })
-        .order("created_at", { ascending: false })
-        .limit(300),
-      supabase
-        .from("daily_notes")
-        .select(
-          "id, local_date, title, overall_summary, learning_note, mood, day_rating, lifecycle_status"
-        )
-        .eq("user_id", userId)
-        .is("archived_at", null)
-        .order("local_date", { ascending: false })
-        .limit(90),
-    ]);
+    const tomorrowDate = addDaysToIsoDate(localDate, 1);
+
+    const [activitiesRes, notesRes, inboxSummary, tomorrowsFocus] =
+      await Promise.all([
+        supabase
+          .from("daily_activities")
+          .select(
+            "id, daily_note_id, title, notes, activity_kind, scheduled_date, priority, status, is_focus, completed_at, created_at"
+          )
+          .eq("user_id", userId)
+          .is("archived_at", null)
+          .neq("status", "cancelled")
+          .order("scheduled_date", { ascending: false })
+          .order("created_at", { ascending: false })
+          .limit(300),
+        supabase
+          .from("daily_notes")
+          .select(
+            "id, local_date, title, overall_summary, learning_note, mood, day_rating, lifecycle_status"
+          )
+          .eq("user_id", userId)
+          .is("archived_at", null)
+          .order("local_date", { ascending: false })
+          .limit(90),
+        getHomeInboxSummary(userId),
+        getHomeTomorrowsFocusSummary(userId, tomorrowDate),
+      ]);
 
     if (activitiesRes.error || notesRes.error) {
       return {
@@ -370,6 +378,8 @@ class SupabaseHomeDashboardRepository implements HomeDashboardRepository {
       categories: DEFAULT_CATEGORIES,
       dailyNotes,
       quickTips: QUICK_TIPS,
+      inboxSummary,
+      tomorrowsFocus,
     };
   }
 }

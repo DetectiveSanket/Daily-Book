@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CalendarCheck2, Plus, Star } from "lucide-react";
+import { CalendarCheck2, Plus, Repeat, Star } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,6 +29,8 @@ export function TodaysPlanTab({
   onUpdateActivity,
   onDeleteActivity,
   onPostponeClick,
+  onHistoryClick,
+  onNewRecurringClick,
 }: {
   activities: DailyActivityRecord[];
   isMutating: boolean;
@@ -51,6 +53,8 @@ export function TodaysPlanTab({
   ) => void;
   onDeleteActivity: (activityId: string) => void;
   onPostponeClick: (activity: DailyActivityRecord) => void;
+  onHistoryClick?: (activity: DailyActivityRecord) => void;
+  onNewRecurringClick?: () => void;
 }) {
   const [title, setTitle] = useState("");
   const [notes, setNotes] = useState("");
@@ -143,6 +147,18 @@ export function TodaysPlanTab({
                 >
                   {stats.postponed} Postponed
                 </Badge>
+              )}
+              {onNewRecurringClick && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={onNewRecurringClick}
+                  className="gap-1"
+                >
+                  <Repeat className="h-3.5 w-3.5" />
+                  New Recurring
+                </Button>
               )}
             </div>
           </div>
@@ -240,6 +256,7 @@ export function TodaysPlanTab({
                 onUpdate={onUpdateActivity}
                 onDelete={onDeleteActivity}
                 onPostponeClick={onPostponeClick}
+                onHistoryClick={onHistoryClick}
               />
             ))}
           </CardContent>
@@ -299,6 +316,7 @@ export function TodaysPlanTab({
                   onUpdate={onUpdateActivity}
                   onDelete={onDeleteActivity}
                   onPostponeClick={onPostponeClick}
+                  onHistoryClick={onHistoryClick}
                 />
               ))}
             </div>

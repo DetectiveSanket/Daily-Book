@@ -7,16 +7,19 @@ import {
   carryForwardPendingForNote,
   ensureDailyNoteForDate,
   getEndNoteDetailByDate,
+  getTaskHistoryForActivity,
   PRIVATE_END_NOTE_BUCKET,
 } from "@/lib/services/end-note.service";
 import { resolveUserProfileSummary } from "@/lib/services/profile.service";
 import { createClient } from "@/lib/supabase/server";
 import {
   createDailyActivitySchema,
+  getTaskHistorySchema,
   postponeActivitySchema,
   saveDailyNoteSchema,
   updateDailyActivitySchema,
   type CreateDailyActivityInput,
+  type GetTaskHistoryInput,
   type PostponeActivityInput,
   type SaveDailyNoteInput,
   type UpdateDailyActivityInput,
@@ -26,6 +29,7 @@ import type {
   DailyNoteLifecycleStatus,
   DailyNoteRecord,
   EndNoteAttachment,
+  TaskHistoryRecord,
 } from "@/types/end-note";
 
 export interface EndNoteActionResult<T = void> {
@@ -272,6 +276,8 @@ export async function createDailyActivityAction(
       id: actRow.id as string,
       dailyNoteId: actRow.daily_note_id as string,
       taskId: (actRow.task_id as string | null) ?? null,
+      recurrenceRuleId: null,
+      occurrenceKey: null,
       carriedFromActivityId:
         (actRow.carried_from_activity_id as string | null) ?? null,
       title: actRow.title as string,
@@ -654,4 +660,32 @@ export async function getEndNoteDetailAction(localDate: string): Promise<
   }
 
   return { success: true, data: detail };
+}
+
+export async function getTaskHistoryAction(
+  input: GetTaskHistoryInput
+): Promise<EndNoteActionResult<TaskHistoryRecord[]>> {
+  const user = await requireAuthenticatedUser("/login");
+  const parsed = getTaskHistorySchema.safeParse(input);
+
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid task history request.",
+    };
+  }
+
+  const { records, error } = await getTaskHistoryForActivity(
+    user.id,
+    parsed.data
+  );
+
+  if (error) {
+    return {
+      success: false,
+      error,
+    };
+  }
+
+  return { success: true, data: records };
 }

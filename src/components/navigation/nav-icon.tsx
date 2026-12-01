@@ -8,12 +8,14 @@ import {
   Inbox,
   NotebookPen,
   Settings,
+  Target,
 } from "lucide-react";
 import type { NavItemConfig } from "@/config/navigation";
 
 const ICON_MAP = {
   home: Home,
   "notebook-pen": NotebookPen,
+  target: Target,
   "graduation-cap": GraduationCap,
   inbox: Inbox,
   flag: Flag,

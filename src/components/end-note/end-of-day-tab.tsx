@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
+  ArrowRight,
   BatteryLow,
   BookOpen,
   CalendarArrowUp,
@@ -18,12 +20,13 @@ import {
   RefreshCw,
   Smile,
   Sparkles,
+  Target,
   Trash2,
   Wind,
   Zap,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -39,6 +42,7 @@ import {
 } from "@/lib/constants/day-rating";
 import { DAILY_SLOGANS } from "@/lib/constants/slogans";
 import { cn } from "@/lib/utils";
+import { addDaysToIsoDate } from "@/lib/utils/date";
 import type {
   ActivityKind,
   ActivityPriority,
@@ -90,6 +94,7 @@ function formatFileSize(bytes: number): string {
 }
 
 export function EndOfDayTab({
+  selectedDate,
   draft,
   activities,
   attachments,
@@ -102,9 +107,11 @@ export function EndOfDayTab({
   onDeleteActivity,
   onPostponeClick,
   onQuickPostponeTomorrow,
+  onHistoryClick,
   onUploadAttachment,
   onDeleteAttachment,
 }: {
+  selectedDate: string;
   draft: NoteDraftState;
   activities: DailyActivityRecord[];
   attachments: EndNoteAttachment[];
@@ -131,6 +138,7 @@ export function EndOfDayTab({
   onDeleteActivity: (activityId: string) => void;
   onPostponeClick: (activity: DailyActivityRecord) => void;
   onQuickPostponeTomorrow: (activity: DailyActivityRecord) => void;
+  onHistoryClick?: (activity: DailyActivityRecord) => void;
   onUploadAttachment: (file: File) => Promise<void>;
   onDeleteAttachment: (attachmentId: string) => Promise<void>;
 }) {
@@ -210,6 +218,16 @@ export function EndOfDayTab({
       customSections: draft.customSections.filter((sec) => sec.id !== id),
     });
   }
+
+  const carriedForwardActivities = useMemo(
+    () => activities.filter((a) => a.status === "postponed"),
+    [activities]
+  );
+
+  const nextDayDate = useMemo(
+    () => addDaysToIsoDate(selectedDate, 1),
+    [selectedDate]
+  );
 
   return (
     <div className="space-y-6">
@@ -495,6 +513,7 @@ export function EndOfDayTab({
                     onUpdate={onUpdateActivity}
                     onDelete={onDeleteActivity}
                     onPostponeClick={onPostponeClick}
+                    onHistoryClick={onHistoryClick}
                   />
                 ))}
               </div>
@@ -525,6 +544,7 @@ export function EndOfDayTab({
                       onStatusChange={onStatusChange}
                       onUpdate={onUpdateActivity}
                       onDelete={onDeleteActivity}
+                      onHistoryClick={onHistoryClick}
                     />
                   ))}
               </div>
@@ -546,6 +566,7 @@ export function EndOfDayTab({
                     onStatusChange={onStatusChange}
                     onUpdate={onUpdateActivity}
                     onDelete={onDeleteActivity}
+                    onHistoryClick={onHistoryClick}
                   />
                 ))}
               </div>
@@ -818,6 +839,95 @@ export function EndOfDayTab({
                   </div>
                 );
               })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* 6. Tomorrow's Focus & Carry Forward */}
+      <Card className="border-primary/25 bg-primary/[0.02] shadow-2xs">
+        <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Target className="h-4 w-4 text-primary" />
+              Prepare Tomorrow&apos;s Focus
+            </CardTitle>
+            <CardDescription>
+              Choose which pending tasks to carry forward to{" "}
+              <span className="font-medium text-foreground">{nextDayDate}</span>
+              . Unfinished tasks are only moved when you confirm.
+            </CardDescription>
+          </div>
+          <Link
+            href={`/tomorrows-focus?date=${nextDayDate}`}
+            className={buttonVariants({
+              variant: "outline",
+              size: "sm",
+              className: "gap-1.5 shrink-0",
+            })}
+          >
+            Open Tomorrow&apos;s Focus
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {pendingActivities.length > 0 ? (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Pending Tasks ({pendingActivities.length})
+              </p>
+              <div className="space-y-2">
+                {pendingActivities.map((act) => (
+                  <div
+                    key={act.id}
+                    className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-foreground">
+                        {act.title}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground capitalize">
+                        Priority: {act.priority}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isMutating}
+                      onClick={() => onQuickPostponeTomorrow(act)}
+                      className="h-7 gap-1.5 text-xs shrink-0"
+                    >
+                      <CalendarArrowUp className="h-3.5 w-3.5 text-primary" />
+                      Move to Tomorrow&apos;s Focus
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              No pending tasks left to carry forward from this day.
+            </p>
+          )}
+
+          {carriedForwardActivities.length > 0 && (
+            <div className="space-y-2 border-t border-border/70 pt-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Carried Forward ({carriedForwardActivities.length})
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {carriedForwardActivities.map((act) => (
+                  <Badge
+                    key={act.id}
+                    variant="secondary"
+                    className="gap-1.5 py-1 text-xs font-normal"
+                  >
+                    <CalendarArrowUp className="h-3 w-3 text-primary" />
+                    <span className="max-w-[240px] truncate">{act.title}</span>
+                  </Badge>
+                ))}
+              </div>
             </div>
           )}
         </CardContent>

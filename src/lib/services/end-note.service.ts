@@ -1,6 +1,10 @@
 import { getDayOfYear, parseISO } from "date-fns";
 import { getSloganForDay } from "@/lib/constants/slogans";
 import { isSupabaseConfigured } from "@/lib/env";
+import {
+  generateRecurringOccurrencesForUser,
+  listRecurrenceRulesForUser,
+} from "@/lib/services/recurrence.service";
 import { createClient } from "@/lib/supabase/server";
 import { addDaysToIsoDate } from "@/lib/utils/date";
 import type {
@@ -15,6 +19,8 @@ import type {
   DailyNoteSummaryItem,
   EndNoteAttachment,
   EndNoteWorkspaceSeed,
+  TaskHistoryEventType,
+  TaskHistoryRecord,
 } from "@/types/end-note";
 
 export const PRIVATE_END_NOTE_BUCKET = "personal-growth-private";
@@ -47,6 +53,8 @@ interface DailyActivityRow {
   id: string;
   daily_note_id: string;
   task_id: string | null;
+  recurrence_rule_id: string | null;
+  occurrence_key: string | null;
   carried_from_activity_id: string | null;
   title: string;
   notes: string | null;
@@ -526,6 +534,7 @@ export async function getEndNoteWorkspaceSeed(
       allActivities: [],
       attachments: [],
       summaries: [],
+      recurrenceRules: [],
     };
   }
 
@@ -533,10 +542,22 @@ export async function getEndNoteWorkspaceSeed(
     await autoCarryForwardPastPendingToDate(userId, todayDate, timezone);
   }
 
+  await generateRecurringOccurrencesForUser({
+    userId,
+    todayDate,
+    targetDate: selectedDate,
+    timezone,
+  });
+
   const supabase = await createClient();
 
-  const [attachmentsRes, allNotesRes, allActivitiesRes, allAttachmentsRes] =
-    await Promise.all([
+  const [
+    attachmentsRes,
+    allNotesRes,
+    allActivitiesRes,
+    allAttachmentsRes,
+    recurrenceRules,
+  ] = await Promise.all([
       supabase
         .from("attachments")
         .select(
@@ -559,7 +580,7 @@ export async function getEndNoteWorkspaceSeed(
       supabase
         .from("daily_activities")
         .select(
-          "id, daily_note_id, task_id, carried_from_activity_id, title, notes, activity_kind, section_key, scheduled_date, priority, status, is_focus, sort_order, completed_at, created_at, updated_at"
+          "id, daily_note_id, task_id, recurrence_rule_id, occurrence_key, carried_from_activity_id, title, notes, activity_kind, section_key, scheduled_date, priority, status, is_focus, sort_order, completed_at, created_at, updated_at"
         )
         .eq("user_id", userId)
         .is("archived_at", null)
@@ -573,6 +594,7 @@ export async function getEndNoteWorkspaceSeed(
         .eq("user_id", userId)
         .eq("owner_record_type", "daily_note")
         .is("archived_at", null),
+      listRecurrenceRulesForUser(userId),
     ]);
 
   const rawAllActivities = (allActivitiesRes.data ?? []) as DailyActivityRow[];
@@ -603,6 +625,8 @@ export async function getEndNoteWorkspaceSeed(
       id: row.id,
       dailyNoteId: row.daily_note_id,
       taskId: row.task_id,
+      recurrenceRuleId: row.recurrence_rule_id ?? null,
+      occurrenceKey: row.occurrence_key ?? null,
       carriedFromActivityId: row.carried_from_activity_id,
       title: row.title,
       notes: row.notes ?? "",
@@ -746,6 +770,7 @@ export async function getEndNoteWorkspaceSeed(
     allActivities,
     attachments,
     summaries,
+    recurrenceRules,
   };
 }
 
@@ -792,7 +817,7 @@ export async function getEndNoteDetailByDate(
     supabase
       .from("daily_activities")
       .select(
-        "id, daily_note_id, task_id, carried_from_activity_id, title, notes, activity_kind, section_key, scheduled_date, priority, status, is_focus, sort_order, completed_at, created_at, updated_at"
+        "id, daily_note_id, task_id, recurrence_rule_id, occurrence_key, carried_from_activity_id, title, notes, activity_kind, section_key, scheduled_date, priority, status, is_focus, sort_order, completed_at, created_at, updated_at"
       )
       .eq("user_id", userId)
       .eq("daily_note_id", note.id)
@@ -839,6 +864,8 @@ export async function getEndNoteDetailByDate(
       id: row.id,
       dailyNoteId: row.daily_note_id,
       taskId: row.task_id,
+      recurrenceRuleId: row.recurrence_rule_id ?? null,
+      occurrenceKey: row.occurrence_key ?? null,
       carriedFromActivityId: row.carried_from_activity_id,
       title: row.title,
       notes: row.notes ?? "",
@@ -878,4 +905,142 @@ export async function getEndNoteDetailByDate(
   );
 
   return { note, activities, attachments };
+}
+
+interface TaskHistoryRow {
+  id: string;
+  task_id: string | null;
+  daily_activity_id: string | null;
+  event_type: TaskHistoryEventType;
+  from_date: string | null;
+  to_date: string | null;
+  previous_status: string | null;
+  new_status: string | null;
+  previous_priority: string | null;
+  new_priority: string | null;
+  reason: string | null;
+  created_at: string;
+}
+
+const EVENT_TIEBREAK_ORDER: Record<TaskHistoryEventType, number> = {
+  created: 0,
+  status_changed: 1,
+  priority_changed: 2,
+  rescheduled: 3,
+  postponed: 4,
+  carried_forward: 5,
+  completed: 6,
+  reopened: 7,
+  archived: 8,
+};
+
+/**
+ * Sorts task history records chronologically (oldest first) with a
+ * deterministic causal tie-breaker for events written in the same batch.
+ */
+export function sortTaskHistoryChronologically(
+  records: TaskHistoryRecord[]
+): TaskHistoryRecord[] {
+  return [...records].sort((a, b) => {
+    const timeA = Date.parse(a.createdAt);
+    const timeB = Date.parse(b.createdAt);
+    if (!Number.isNaN(timeA) && !Number.isNaN(timeB) && timeA !== timeB) {
+      return timeA - timeB;
+    }
+    if (a.createdAt !== b.createdAt) {
+      return a.createdAt.localeCompare(b.createdAt);
+    }
+    const orderA = EVENT_TIEBREAK_ORDER[a.eventType] ?? 99;
+    const orderB = EVENT_TIEBREAK_ORDER[b.eventType] ?? 99;
+    if (orderA !== orderB) {
+      return orderA - orderB;
+    }
+    return a.id.localeCompare(b.id);
+  });
+}
+
+/**
+ * Fetches chronological task_history audit records for a specific task or
+ * daily activity, scoped strictly to the authenticated user.
+ */
+export async function getTaskHistoryForActivity(
+  userId: string,
+  params: { taskId?: string | null; activityId?: string | null }
+): Promise<{ records: TaskHistoryRecord[]; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return { records: [] };
+  }
+
+  const supabase = await createClient();
+  let resolvedTaskId = params.taskId ?? null;
+  const activityId = params.activityId ?? null;
+
+  if (activityId) {
+    const { data: activityRow, error: activityErr } = await supabase
+      .from("daily_activities")
+      .select("id, task_id")
+      .eq("id", activityId)
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (activityErr) {
+      return { records: [], error: activityErr.message };
+    }
+
+    if (!resolvedTaskId && activityRow?.task_id) {
+      resolvedTaskId = activityRow.task_id as string;
+    }
+
+    if (!resolvedTaskId && !activityRow) {
+      return { records: [] };
+    }
+  }
+
+  if (!resolvedTaskId && !activityId) {
+    return { records: [] };
+  }
+
+  let query = supabase
+    .from("task_history")
+    .select(
+      "id, task_id, daily_activity_id, event_type, from_date, to_date, previous_status, new_status, previous_priority, new_priority, reason, created_at"
+    )
+    .eq("user_id", userId);
+
+  if (resolvedTaskId && activityId) {
+    query = query.or(
+      `task_id.eq.${resolvedTaskId},daily_activity_id.eq.${activityId}`
+    );
+  } else if (resolvedTaskId) {
+    query = query.eq("task_id", resolvedTaskId);
+  } else if (activityId) {
+    query = query.eq("daily_activity_id", activityId);
+  }
+
+  const { data, error } = await query
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
+
+  if (error) {
+    return { records: [], error: error.message };
+  }
+
+  const mapped: TaskHistoryRecord[] = ((data ?? []) as TaskHistoryRow[]).map(
+    (row) => ({
+      id: row.id,
+      taskId: row.task_id,
+      dailyActivityId: row.daily_activity_id,
+      eventType: row.event_type,
+      fromDate: row.from_date,
+      toDate: row.to_date,
+      previousStatus: row.previous_status,
+      newStatus: row.new_status,
+      previousPriority: row.previous_priority,
+      newPriority: row.new_priority,
+      reason: row.reason,
+      createdAt: row.created_at,
+    })
+  );
+
+  return { records: sortTaskHistoryChronologically(mapped) };
 }

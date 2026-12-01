@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { WorkspaceShell } from "@/components/layout/workspace-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAuthenticatedUser } from "@/lib/services/auth.service";
+import { getHomeInboxSummary } from "@/lib/services/inbox.service";
 import { resolveUserProfileSummary } from "@/lib/services/profile.service";
 
 async function AuthenticatedWorkspace({
@@ -12,7 +13,10 @@ async function AuthenticatedWorkspace({
 }) {
   await connection();
   const user = await requireAuthenticatedUser("/login");
-  const summary = await resolveUserProfileSummary(user);
+  const [summary, inboxSummary] = await Promise.all([
+    resolveUserProfileSummary(user),
+    getHomeInboxSummary(user.id),
+  ]);
 
   const userSummary = {
     email: summary.email,
@@ -21,7 +25,14 @@ async function AuthenticatedWorkspace({
     timezone: summary.timezone,
   };
 
-  return <WorkspaceShell user={userSummary}>{children}</WorkspaceShell>;
+  return (
+    <WorkspaceShell
+      user={userSummary}
+      initialUnprocessedCount={inboxSummary.unprocessedCount}
+    >
+      {children}
+    </WorkspaceShell>
+  );
 }
 
 export default function WorkspaceLayout({

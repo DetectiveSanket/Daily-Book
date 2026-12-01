@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useQuickCapture } from "@/components/inbox/quick-capture-provider";
 import { AppLogo } from "@/components/shared/app-logo";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -15,6 +16,7 @@ import { UserMenu, type WorkspaceUserSummary } from "./user-menu";
 
 export function DesktopSidebar({ user }: { user: WorkspaceUserSummary }) {
   const pathname = usePathname();
+  const { unprocessedCount } = useQuickCapture();
 
   const renderLink = (item: (typeof WORKSPACE_NAV_ITEMS)[number]) => {
     const isActive =
@@ -24,20 +26,27 @@ export function DesktopSidebar({ user }: { user: WorkspaceUserSummary }) {
         key={item.href}
         href={item.href}
         className={cn(
-          "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors",
+          "flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors",
           isActive
             ? "bg-sidebar-accent text-sidebar-accent-foreground"
             : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
         )}
       >
-        <NavIcon
-          name={item.icon}
-          className={cn(
-            "h-4 w-4 shrink-0",
-            isActive ? "text-sidebar-primary" : ""
-          )}
-        />
-        <span>{item.title}</span>
+        <span className="flex items-center gap-3 min-w-0">
+          <NavIcon
+            name={item.icon}
+            className={cn(
+              "h-4 w-4 shrink-0",
+              isActive ? "text-sidebar-primary" : ""
+            )}
+          />
+          <span className="truncate">{item.title}</span>
+        </span>
+        {item.href === "/inbox" && unprocessedCount > 0 && (
+          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/15 px-1.5 text-[11px] font-semibold text-primary tabular-nums">
+            {unprocessedCount > 99 ? "99+" : unprocessedCount}
+          </span>
+        )}
       </Link>
     );
   };

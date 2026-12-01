@@ -14,6 +14,7 @@ import {
   ListTodo,
   Loader2,
   MoonStar,
+  Repeat,
   Save,
   Sun,
 } from "lucide-react";
@@ -27,11 +28,18 @@ import {
   createDailyActivityAction,
   deleteDailyActivityAction,
   deleteDailyNoteAttachmentAction,
+  getEndNoteDetailAction,
   postponeActivityAction,
   saveDailyNoteAction,
   updateDailyActivityAction,
   uploadDailyNoteAttachmentAction,
 } from "@/lib/actions/end-note";
+import {
+  createRecurrenceRuleAction,
+  deleteRecurrenceRuleAction,
+  toggleRecurrenceRuleAction,
+  updateRecurrenceRuleAction,
+} from "@/lib/actions/recurrence";
 import { addDaysToIsoDate } from "@/lib/utils/date";
 import type {
   ActivityKind,
@@ -41,14 +49,21 @@ import type {
   DailyNoteLifecycleStatus,
   EndNoteAttachment,
   EndNoteWorkspaceSeed,
+  RecurrenceRuleRecord,
 } from "@/types/end-note";
 import { AllEndNotesTab } from "./all-end-notes-tab";
 import { AllTasksTab } from "./all-tasks-tab";
 import { EndOfDayTab, type NoteDraftState } from "./end-of-day-tab";
 import { PostponeDialog } from "./postpone-dialog";
+import {
+  RecurrenceRuleDialog,
+  type RecurrenceRuleFormSubmit,
+} from "./recurrence-rule-dialog";
+import { RecurringTasksTab } from "./recurring-tasks-tab";
+import { TaskHistoryDialog } from "./task-history-dialog";
 import { TodaysPlanTab } from "./todays-plan-tab";
 
-type EndNoteTab = "plan" | "eod" | "all" | "tasks";
+type EndNoteTab = "plan" | "eod" | "all" | "tasks" | "recurring";
 type SaveStatus = "saved" | "dirty" | "saving" | "error";
 
 function buildDraftFromSeed(seed: EndNoteWorkspaceSeed): NoteDraftState {
@@ -98,6 +113,15 @@ export function EndNoteShell({
   const [isUploading, setIsUploading] = useState(false);
   const [postponeTarget, setPostponeTarget] =
     useState<DailyActivityRecord | null>(null);
+  const [historyTarget, setHistoryTarget] =
+    useState<DailyActivityRecord | null>(null);
+  const [recurrenceRules, setRecurrenceRules] = useState<
+    RecurrenceRuleRecord[]
+  >(seed.recurrenceRules);
+  const [recurrenceDialogOpen, setRecurrenceDialogOpen] = useState(false);
+  const [editingRule, setEditingRule] = useState<RecurrenceRuleRecord | null>(
+    null
+  );
 
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestDraftRef = useRef<NoteDraftState>(draft);
@@ -374,6 +398,139 @@ export function EndNoteShell({
     }
   }
 
+  async function refreshActiveDateActivities() {
+    const detail = await getEndNoteDetailAction(seed.selectedDate);
+    if (!detail.success || !detail.data) return;
+    const fresh = detail.data.activities;
+    setActivities(fresh);
+    setAllActivities((prev) => {
+      const otherDays = prev.filter(
+        (a) => a.scheduledDate !== seed.selectedDate
+      );
+      return [...fresh, ...otherDays];
+    });
+  }
+
+  function handleOpenNewRule() {
+    setEditingRule(null);
+    setRecurrenceDialogOpen(true);
+  }
+
+  function handleOpenEditRule(rule: RecurrenceRuleRecord) {
+    setEditingRule(rule);
+    setRecurrenceDialogOpen(true);
+  }
+
+  async function handleSubmitRecurrenceRule(values: RecurrenceRuleFormSubmit) {
+    setIsMutating(true);
+    try {
+      if (editingRule) {
+        const res = await updateRecurrenceRuleAction({
+          ruleId: editingRule.id,
+          title: values.title,
+          description: values.description,
+          priority: values.priority,
+          frequency: values.frequency,
+          intervalCount: values.intervalCount,
+          weekdays: values.weekdays,
+          startDate: values.startDate,
+          endDate: values.endDate,
+          editScope: values.editScope,
+        });
+
+        if (!res.success || !res.data) {
+          toast.error(res.error ?? "Unable to update recurring task.");
+          return;
+        }
+
+        const updatedRule = res.data.rule;
+        setRecurrenceRules((prev) =>
+          prev.map((r) => (r.id === updatedRule.id ? updatedRule : r))
+        );
+        setRecurrenceDialogOpen(false);
+        setEditingRule(null);
+        toast.success("Recurring task updated.");
+        await refreshActiveDateActivities();
+        router.refresh();
+      } else {
+        const res = await createRecurrenceRuleAction({
+          title: values.title,
+          description: values.description,
+          priority: values.priority,
+          frequency: values.frequency,
+          intervalCount: values.intervalCount,
+          weekdays: values.weekdays,
+          startDate: values.startDate,
+          endDate: values.endDate,
+        });
+
+        if (!res.success || !res.data) {
+          toast.error(res.error ?? "Unable to create recurring task.");
+          return;
+        }
+
+        const createdRule = res.data.rule;
+        setRecurrenceRules((prev) => [createdRule, ...prev]);
+        setRecurrenceDialogOpen(false);
+        setEditingRule(null);
+        toast.success(
+          res.data.generatedCount > 0
+            ? `Recurring task created (${res.data.generatedCount} occurrence${res.data.generatedCount > 1 ? "s" : ""} generated).`
+            : "Recurring task created."
+        );
+        await refreshActiveDateActivities();
+        router.refresh();
+      }
+    } finally {
+      setIsMutating(false);
+    }
+  }
+
+  async function handleToggleRecurrenceRule(rule: RecurrenceRuleRecord) {
+    setIsMutating(true);
+    try {
+      const res = await toggleRecurrenceRuleAction({
+        ruleId: rule.id,
+        isActive: !rule.isActive,
+      });
+
+      if (!res.success || !res.data) {
+        toast.error(res.error ?? "Unable to update recurring rule.");
+        return;
+      }
+
+      const updatedRule = res.data.rule;
+      setRecurrenceRules((prev) =>
+        prev.map((r) => (r.id === updatedRule.id ? updatedRule : r))
+      );
+      toast.success(
+        updatedRule.isActive
+          ? "Recurring task resumed."
+          : "Recurring task paused."
+      );
+      await refreshActiveDateActivities();
+      router.refresh();
+    } finally {
+      setIsMutating(false);
+    }
+  }
+
+  async function handleDeleteRecurrenceRule(ruleId: string) {
+    setIsMutating(true);
+    try {
+      const res = await deleteRecurrenceRuleAction({ ruleId });
+      if (!res.success) {
+        toast.error(res.error ?? "Unable to delete recurring rule.");
+        return;
+      }
+      setRecurrenceRules((prev) => prev.filter((r) => r.id !== ruleId));
+      toast.success("Recurring rule deleted.");
+      router.refresh();
+    } finally {
+      setIsMutating(false);
+    }
+  }
+
   async function handleConfirmPostpone(
     activityId: string,
     targetDate: string,
@@ -635,6 +792,13 @@ export function EndNoteShell({
             <span className="truncate">All Tasks</span>
           </TabsTrigger>
           <TabsTrigger
+            value="recurring"
+            className="h-10 gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs sm:text-sm font-medium text-muted-foreground shadow-2xs transition-all hover:border-primary/40 hover:text-foreground data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm dark:data-active:border-primary dark:data-active:bg-primary dark:data-active:text-primary-foreground"
+          >
+            <Repeat className="h-4 w-4 shrink-0" />
+            <span className="truncate">Recurring</span>
+          </TabsTrigger>
+          <TabsTrigger
             value="all"
             className="h-10 gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs sm:text-sm font-medium text-muted-foreground shadow-2xs transition-all hover:border-primary/40 hover:text-foreground data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm dark:data-active:border-primary dark:data-active:bg-primary dark:data-active:text-primary-foreground"
           >
@@ -652,6 +816,8 @@ export function EndNoteShell({
             onUpdateActivity={handleUpdateActivity}
             onDeleteActivity={handleDeleteActivity}
             onPostponeClick={setPostponeTarget}
+            onHistoryClick={setHistoryTarget}
+            onNewRecurringClick={handleOpenNewRule}
           />
         </TabsContent>
 
@@ -695,6 +861,7 @@ export function EndNoteShell({
           ) : (
             <>
               <EndOfDayTab
+                selectedDate={seed.selectedDate}
                 draft={draft}
                 activities={activities}
                 attachments={attachments}
@@ -707,6 +874,7 @@ export function EndNoteShell({
                 onDeleteActivity={handleDeleteActivity}
                 onPostponeClick={setPostponeTarget}
                 onQuickPostponeTomorrow={handleQuickPostponeTomorrow}
+                onHistoryClick={setHistoryTarget}
                 onUploadAttachment={handleUploadAttachment}
                 onDeleteAttachment={handleDeleteAttachment}
               />
@@ -794,9 +962,22 @@ export function EndNoteShell({
             onUpdateActivity={handleUpdateActivity}
             onDeleteActivity={handleDeleteActivity}
             onPostponeClick={setPostponeTarget}
+            onHistoryClick={setHistoryTarget}
             onOpenDate={(dateStr, targetTab = "plan") =>
               void navigateToDate(dateStr, targetTab)
             }
+          />
+        </TabsContent>
+
+        <TabsContent value="recurring">
+          <RecurringTasksTab
+            rules={recurrenceRules}
+            todayDate={seed.todayDate}
+            isMutating={isMutating || !seed.persistenceReady}
+            onNewRuleClick={handleOpenNewRule}
+            onEditRuleClick={handleOpenEditRule}
+            onToggleRule={(rule) => void handleToggleRecurrenceRule(rule)}
+            onDeleteRule={(ruleId) => void handleDeleteRecurrenceRule(ruleId)}
           />
         </TabsContent>
 
@@ -813,7 +994,7 @@ export function EndNoteShell({
       </Tabs>
 
       <PostponeDialog
-        key={postponeTarget?.id ?? "none"}
+        key={postponeTarget ? `postpone-${postponeTarget.id}` : "postpone-none"}
         activity={postponeTarget}
         open={Boolean(postponeTarget)}
         isSubmitting={isMutating}
@@ -821,6 +1002,28 @@ export function EndNoteShell({
           if (!open) setPostponeTarget(null);
         }}
         onConfirm={handleConfirmPostpone}
+      />
+
+      <TaskHistoryDialog
+        key={historyTarget ? `history-${historyTarget.id}` : "history-none"}
+        activity={historyTarget}
+        open={Boolean(historyTarget)}
+        onOpenChange={(open) => {
+          if (!open) setHistoryTarget(null);
+        }}
+      />
+
+      <RecurrenceRuleDialog
+        key={editingRule ? `rec-edit-${editingRule.id}` : `rec-new-${recurrenceDialogOpen}`}
+        rule={editingRule}
+        defaultStartDate={seed.selectedDate}
+        open={recurrenceDialogOpen}
+        isSubmitting={isMutating}
+        onOpenChange={(open) => {
+          setRecurrenceDialogOpen(open);
+          if (!open) setEditingRule(null);
+        }}
+        onSubmit={handleSubmitRecurrenceRule}
       />
     </div>
   );
