@@ -684,10 +684,10 @@ export function InboxDashboard({
               value={activeTab}
               onValueChange={(v) => setActiveTab(v as InboxViewTab)}
             >
-              <TabsList className="flex flex-wrap h-auto w-full justify-start gap-2 bg-transparent p-0">
+              <TabsList className="flex flex-wrap h-auto group-data-horizontal/tabs:h-auto w-full justify-start gap-2 bg-transparent p-0">
                 <TabsTrigger
                   value="unprocessed"
-                  className="flex-none rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground data-active:border-primary/50 data-active:bg-primary/12 data-active:text-primary data-active:shadow-xs dark:data-active:border-primary/50 dark:data-active:bg-primary/15 dark:data-active:text-primary"
+                  className="h-auto flex-none rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground data-active:border-primary/50 data-active:bg-primary/12 data-active:text-primary data-active:shadow-xs dark:data-active:border-primary/50 dark:data-active:bg-primary/15 dark:data-active:text-primary"
                 >
                   <span>Unprocessed</span>
                   <span className="ml-1 rounded-full bg-background/80 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums">
@@ -696,7 +696,7 @@ export function InboxDashboard({
                 </TabsTrigger>
                 <TabsTrigger
                   value="all"
-                  className="flex-none rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground data-active:border-primary/50 data-active:bg-primary/12 data-active:text-primary data-active:shadow-xs dark:data-active:border-primary/50 dark:data-active:bg-primary/15 dark:data-active:text-primary"
+                  className="h-auto flex-none rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground data-active:border-primary/50 data-active:bg-primary/12 data-active:text-primary data-active:shadow-xs dark:data-active:border-primary/50 dark:data-active:bg-primary/15 dark:data-active:text-primary"
                 >
                   <span>All</span>
                   <span className="ml-1 rounded-full bg-background/80 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums">
@@ -705,7 +705,7 @@ export function InboxDashboard({
                 </TabsTrigger>
                 <TabsTrigger
                   value="recent"
-                  className="flex-none rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground data-active:border-primary/50 data-active:bg-primary/12 data-active:text-primary data-active:shadow-xs dark:data-active:border-primary/50 dark:data-active:bg-primary/15 dark:data-active:text-primary"
+                  className="h-auto flex-none rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground data-active:border-primary/50 data-active:bg-primary/12 data-active:text-primary data-active:shadow-xs dark:data-active:border-primary/50 dark:data-active:bg-primary/15 dark:data-active:text-primary"
                 >
                   <span>Recent</span>
                   <span className="ml-1 rounded-full bg-background/80 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums">
@@ -714,14 +714,14 @@ export function InboxDashboard({
                 </TabsTrigger>
                 <TabsTrigger
                   value="by_type"
-                  className="flex-none rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground data-active:border-primary/50 data-active:bg-primary/12 data-active:text-primary data-active:shadow-xs dark:data-active:border-primary/50 dark:data-active:bg-primary/15 dark:data-active:text-primary"
+                  className="h-auto flex-none rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground data-active:border-primary/50 data-active:bg-primary/12 data-active:text-primary data-active:shadow-xs dark:data-active:border-primary/50 dark:data-active:bg-primary/15 dark:data-active:text-primary"
                 >
                   <Layers className="h-3.5 w-3.5" />
                   <span>By Type</span>
                 </TabsTrigger>
                 <TabsTrigger
                   value="archived"
-                  className="flex-none rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground data-active:border-primary/50 data-active:bg-primary/12 data-active:text-primary data-active:shadow-xs dark:data-active:border-primary/50 dark:data-active:bg-primary/15 dark:data-active:text-primary"
+                  className="h-auto flex-none rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground data-active:border-primary/50 data-active:bg-primary/12 data-active:text-primary data-active:shadow-xs dark:data-active:border-primary/50 dark:data-active:bg-primary/15 dark:data-active:text-primary"
                 >
                   <span>Archived</span>
                   <span className="ml-1 rounded-full bg-background/80 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums">

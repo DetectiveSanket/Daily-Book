@@ -2,8 +2,10 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { ShieldCheck } from "lucide-react";
+import { BackupExportSection } from "@/components/settings/backup-export-section";
 import { ProfileEditorCard } from "@/components/settings/profile-editor-card";
 import { SignOutButton } from "@/components/settings/sign-out-button";
+import { Separator } from "@/components/ui/separator";
 import {
   Card,
   CardContent,
@@ -24,9 +26,13 @@ async function AccountProfileContent() {
   const user = await requireAuthenticatedUser("/login");
   const summary = await resolveUserProfileSummary(user);
   const isEmailVerified = Boolean(user.email_confirmed_at);
+  const lastBackupAt =
+    typeof user.user_metadata?.last_backup_at === "string"
+      ? user.user_metadata.last_backup_at
+      : null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
@@ -90,6 +96,13 @@ async function AccountProfileContent() {
           </CardContent>
         </Card>
       </div>
+
+      <Separator />
+
+      <BackupExportSection
+        initialLastBackupAt={lastBackupAt}
+        timezone={summary.timezone}
+      />
     </div>
   );
 }

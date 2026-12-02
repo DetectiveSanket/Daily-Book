@@ -595,8 +595,8 @@ export function MilestonesDashboard({
         {/* Tab 1: Active & Filtered Milestones */}
         <TabsContent value="active" className="mt-4 space-y-4">
           <Card>
-            <CardContent className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
-              <div className="relative lg:col-span-2">
+            <CardContent className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-6">
+              <div className="relative sm:col-span-2 lg:col-span-2">
                 <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Search milestones..."
@@ -610,7 +610,7 @@ export function MilestonesDashboard({
                 aria-label="Filter by status"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm"
               >
                 <option value="all">All Statuses</option>
                 {MILESTONE_STATUS_OPTIONS.map((opt) => (
@@ -624,7 +624,7 @@ export function MilestonesDashboard({
                 aria-label="Filter by priority"
                 value={priorityFilter}
                 onChange={(e) => setPriorityFilter(e.target.value)}
-                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm"
               >
                 <option value="all">All Priorities</option>
                 <option value="high">High Priority</option>
@@ -632,34 +632,32 @@ export function MilestonesDashboard({
                 <option value="low">Low Priority</option>
               </select>
 
-              <div className="flex gap-2">
-                <select
-                  aria-label="Filter by domain"
-                  value={domainFilter}
-                  onChange={(e) => setDomainFilter(e.target.value)}
-                  className="h-9 flex-1 rounded-md border border-input bg-background px-3 text-sm"
-                >
-                  <option value="all">All Domains</option>
-                  <option value="unassigned">Unassigned</option>
-                  {seed.domains.map((dom) => (
-                    <option key={dom.id} value={dom.id}>
-                      {dom.name}
-                    </option>
-                  ))}
-                </select>
+              <select
+                aria-label="Filter by domain"
+                value={domainFilter}
+                onChange={(e) => setDomainFilter(e.target.value)}
+                className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="all">All Domains</option>
+                <option value="unassigned">Unassigned</option>
+                {seed.domains.map((dom) => (
+                  <option key={dom.id} value={dom.id}>
+                    {dom.name}
+                  </option>
+                ))}
+              </select>
 
-                <select
-                  aria-label="Sort milestones"
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as MilestoneSort)}
-                  className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                >
-                  <option value="target_date">Target Date</option>
-                  <option value="progress_desc">Progress %</option>
-                  <option value="priority">Priority</option>
-                  <option value="updated">Recently Updated</option>
-                </select>
-              </div>
+              <select
+                aria-label="Sort milestones"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as MilestoneSort)}
+                className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="target_date">Sort: Target Date</option>
+                <option value="progress_desc">Sort: Progress %</option>
+                <option value="priority">Sort: Priority</option>
+                <option value="updated">Sort: Recently Updated</option>
+              </select>
             </CardContent>
           </Card>
 

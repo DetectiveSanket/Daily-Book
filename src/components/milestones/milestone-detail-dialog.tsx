@@ -568,12 +568,12 @@ export function MilestoneDetailDialog({
               Linked Tasks ({milestoneTasks.length})
             </h4>
 
-            <div className="flex items-center gap-2">
+            <div className="flex w-full items-center gap-2 sm:w-auto">
               <select
                 aria-label="Select existing task to link"
                 value={selectedTaskId}
                 onChange={(e) => setSelectedTaskId(e.target.value)}
-                className="h-8 max-w-[220px] rounded-md border border-input bg-background px-2.5 text-xs"
+                className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-xs sm:max-w-[220px]"
               >
                 <option value="">Link existing task...</option>
                 {unlinkedTasks.map((t) => (
@@ -663,12 +663,12 @@ export function MilestoneDetailDialog({
               Linked Learning Topics ({milestoneLearning.length})
             </h4>
 
-            <div className="flex items-center gap-2">
+            <div className="flex w-full items-center gap-2 sm:w-auto">
               <select
                 aria-label="Select learning topic to link"
                 value={selectedLearningId}
                 onChange={(e) => setSelectedLearningId(e.target.value)}
-                className="h-8 max-w-[220px] rounded-md border border-input bg-background px-2.5 text-xs"
+                className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-xs sm:max-w-[220px]"
               >
                 <option value="">Link learning topic...</option>
                 {unlinkedLearning.map((item) => (
