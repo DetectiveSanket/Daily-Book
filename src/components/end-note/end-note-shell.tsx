@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import {
   AlertCircle,
   Archive,
+  ArrowUpRight,
   Check,
   CheckCircle2,
   ChevronLeft,
@@ -52,7 +54,6 @@ import type {
   RecurrenceRuleRecord,
 } from "@/types/end-note";
 import { AllEndNotesTab } from "./all-end-notes-tab";
-import { AllTasksTab } from "./all-tasks-tab";
 import { EndOfDayTab, type NoteDraftState } from "./end-of-day-tab";
 import { PostponeDialog } from "./postpone-dialog";
 import {
@@ -63,7 +64,7 @@ import { RecurringTasksTab } from "./recurring-tasks-tab";
 import { TaskHistoryDialog } from "./task-history-dialog";
 import { TodaysPlanTab } from "./todays-plan-tab";
 
-type EndNoteTab = "plan" | "eod" | "all" | "tasks" | "recurring";
+type EndNoteTab = "plan" | "eod" | "all" | "recurring";
 type SaveStatus = "saved" | "dirty" | "saving" | "error";
 
 function buildDraftFromSeed(seed: EndNoteWorkspaceSeed): NoteDraftState {
@@ -99,9 +100,6 @@ export function EndNoteShell({
   );
   const [activities, setActivities] = useState<DailyActivityRecord[]>(
     seed.activities
-  );
-  const [allActivities, setAllActivities] = useState<DailyActivityRecord[]>(
-    seed.allActivities
   );
   const [attachments, setAttachments] = useState<EndNoteAttachment[]>(
     seed.attachments
@@ -169,14 +167,6 @@ export function EndNoteShell({
           setActivities((prev) =>
             prev.map((a) =>
               a.status === "pending" || a.status === "in_progress"
-                ? { ...a, status: "postponed", completedAt: null }
-                : a
-            )
-          );
-          setAllActivities((prev) =>
-            prev.map((a) =>
-              a.dailyNoteId === seed.note?.id &&
-              (a.status === "pending" || a.status === "in_progress")
                 ? { ...a, status: "postponed", completedAt: null }
                 : a
             )
@@ -318,11 +308,10 @@ export function EndNoteShell({
     }
 
     setActivities((prev) => [...prev, res.data!]);
-    setAllActivities((prev) => [res.data!, ...prev]);
     toast.success(
       input.activityKind === "planned"
         ? "Planned activity added"
-        : "Unplanned activity logged"
+        : "Unplanned activity logged · Stored in Completed Tasks"
     );
   }
 
@@ -331,7 +320,8 @@ export function EndNoteShell({
     status: ActivityStatus
   ) {
     const previous = activities;
-    const previousAll = allActivities;
+    const target = activities.find((a) => a.id === activityId);
+    const prevStatus = target?.status ?? "pending";
     const nextCompletedAt =
       status === "completed" ? new Date().toISOString() : null;
 
@@ -340,17 +330,27 @@ export function EndNoteShell({
         a.id === activityId ? { ...a, status, completedAt: nextCompletedAt } : a
       )
     );
-    setAllActivities((prev) =>
-      prev.map((a) =>
-        a.id === activityId ? { ...a, status, completedAt: nextCompletedAt } : a
-      )
-    );
 
     const res = await updateDailyActivityAction({ activityId, status });
     if (!res.success) {
       setActivities(previous);
-      setAllActivities(previousAll);
       toast.error(res.error ?? "Unable to update status.");
+      return;
+    }
+
+    if (status === "completed") {
+      toast.success("Task completed · Moved to Completed Tasks", {
+        action: {
+          label: "Undo",
+          onClick: () => void handleStatusChange(activityId, prevStatus),
+        },
+      });
+    } else if (status === "on_hold") {
+      toast.info("Task placed On Hold · Moved to Tasks Hub");
+    } else if (status === "postponed") {
+      toast.info("Task moved to Postponed Tasks");
+    } else if (status === "cancelled") {
+      toast.info("Task moved to Cancelled Tasks");
     }
   }
 
@@ -364,18 +364,13 @@ export function EndNoteShell({
     }
   ) {
     const previous = activities;
-    const previousAll = allActivities;
     setActivities((prev) =>
-      prev.map((a) => (a.id === activityId ? { ...a, ...patch } : a))
-    );
-    setAllActivities((prev) =>
       prev.map((a) => (a.id === activityId ? { ...a, ...patch } : a))
     );
 
     const res = await updateDailyActivityAction({ activityId, ...patch });
     if (!res.success) {
       setActivities(previous);
-      setAllActivities(previousAll);
       toast.error(res.error ?? "Unable to update activity.");
     } else {
       toast.success("Activity updated");
@@ -384,14 +379,11 @@ export function EndNoteShell({
 
   async function handleDeleteActivity(activityId: string) {
     const previous = activities;
-    const previousAll = allActivities;
     setActivities((prev) => prev.filter((a) => a.id !== activityId));
-    setAllActivities((prev) => prev.filter((a) => a.id !== activityId));
 
     const res = await deleteDailyActivityAction(activityId);
     if (!res.success) {
       setActivities(previous);
-      setAllActivities(previousAll);
       toast.error(res.error ?? "Unable to delete activity.");
     } else {
       toast.success("Activity removed");
@@ -401,14 +393,7 @@ export function EndNoteShell({
   async function refreshActiveDateActivities() {
     const detail = await getEndNoteDetailAction(seed.selectedDate);
     if (!detail.success || !detail.data) return;
-    const fresh = detail.data.activities;
-    setActivities(fresh);
-    setAllActivities((prev) => {
-      const otherDays = prev.filter(
-        (a) => a.scheduledDate !== seed.selectedDate
-      );
-      return [...fresh, ...otherDays];
-    });
+    setActivities(detail.data.activities);
   }
 
   function handleOpenNewRule() {
@@ -550,11 +535,6 @@ export function EndNoteShell({
     }
 
     setActivities((prev) =>
-      prev.map((a) =>
-        a.id === activityId ? { ...a, status: "postponed", completedAt: null } : a
-      )
-    );
-    setAllActivities((prev) =>
       prev.map((a) =>
         a.id === activityId ? { ...a, status: "postponed", completedAt: null } : a
       )
@@ -769,43 +749,47 @@ export function EndNoteShell({
         onValueChange={handleTabChange}
         className="space-y-5"
       >
-        <TabsList className="grid w-full grid-cols-2 gap-2 sm:inline-flex sm:w-auto sm:gap-3 bg-transparent p-0 group-data-horizontal/tabs:h-auto">
-          <TabsTrigger
-            value="plan"
-            className="h-10 gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs sm:text-sm font-medium text-muted-foreground shadow-2xs transition-all hover:border-primary/40 hover:text-foreground data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm dark:data-active:border-primary dark:data-active:bg-primary dark:data-active:text-primary-foreground"
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <TabsList className="grid w-full grid-cols-2 gap-2 sm:inline-flex sm:w-auto sm:gap-3 bg-transparent p-0 group-data-horizontal/tabs:h-auto">
+            <TabsTrigger
+              value="plan"
+              className="h-10 gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs sm:text-sm font-medium text-muted-foreground shadow-2xs transition-all hover:border-primary/40 hover:text-foreground data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm dark:data-active:border-primary dark:data-active:bg-primary dark:data-active:text-primary-foreground"
+            >
+              <Sun className="h-4 w-4 shrink-0" />
+              <span className="truncate">Today&apos;s Plan</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="eod"
+              className="h-10 gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs sm:text-sm font-medium text-muted-foreground shadow-2xs transition-all hover:border-primary/40 hover:text-foreground data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm dark:data-active:border-primary dark:data-active:bg-primary dark:data-active:text-primary-foreground"
+            >
+              <MoonStar className="h-4 w-4 shrink-0" />
+              <span className="truncate">End of Day</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="recurring"
+              className="h-10 gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs sm:text-sm font-medium text-muted-foreground shadow-2xs transition-all hover:border-primary/40 hover:text-foreground data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm dark:data-active:border-primary dark:data-active:bg-primary dark:data-active:text-primary-foreground"
+            >
+              <Repeat className="h-4 w-4 shrink-0" />
+              <span className="truncate">Recurring</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="all"
+              className="h-10 gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs sm:text-sm font-medium text-muted-foreground shadow-2xs transition-all hover:border-primary/40 hover:text-foreground data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm dark:data-active:border-primary dark:data-active:bg-primary dark:data-active:text-primary-foreground"
+            >
+              <Archive className="h-4 w-4 shrink-0" />
+              <span className="truncate">All END Notes</span>
+            </TabsTrigger>
+          </TabsList>
+
+          <Link
+            href="/tasks"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 text-xs sm:text-sm font-medium text-foreground shadow-2xs transition-colors hover:border-primary/40"
           >
-            <Sun className="h-4 w-4 shrink-0" />
-            <span className="truncate">Today&apos;s Plan</span>
-          </TabsTrigger>
-          <TabsTrigger
-            value="eod"
-            className="h-10 gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs sm:text-sm font-medium text-muted-foreground shadow-2xs transition-all hover:border-primary/40 hover:text-foreground data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm dark:data-active:border-primary dark:data-active:bg-primary dark:data-active:text-primary-foreground"
-          >
-            <MoonStar className="h-4 w-4 shrink-0" />
-            <span className="truncate">End of Day</span>
-          </TabsTrigger>
-          <TabsTrigger
-            value="tasks"
-            className="h-10 gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs sm:text-sm font-medium text-muted-foreground shadow-2xs transition-all hover:border-primary/40 hover:text-foreground data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm dark:data-active:border-primary dark:data-active:bg-primary dark:data-active:text-primary-foreground"
-          >
-            <ListTodo className="h-4 w-4 shrink-0" />
-            <span className="truncate">All Tasks</span>
-          </TabsTrigger>
-          <TabsTrigger
-            value="recurring"
-            className="h-10 gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs sm:text-sm font-medium text-muted-foreground shadow-2xs transition-all hover:border-primary/40 hover:text-foreground data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm dark:data-active:border-primary dark:data-active:bg-primary dark:data-active:text-primary-foreground"
-          >
-            <Repeat className="h-4 w-4 shrink-0" />
-            <span className="truncate">Recurring</span>
-          </TabsTrigger>
-          <TabsTrigger
-            value="all"
-            className="h-10 gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs sm:text-sm font-medium text-muted-foreground shadow-2xs transition-all hover:border-primary/40 hover:text-foreground data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm dark:data-active:border-primary dark:data-active:bg-primary dark:data-active:text-primary-foreground"
-          >
-            <Archive className="h-4 w-4 shrink-0" />
-            <span className="truncate">All END Notes</span>
-          </TabsTrigger>
-        </TabsList>
+            <ListTodo className="h-4 w-4 text-primary" />
+            <span>Tasks Hub</span>
+            <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground" />
+          </Link>
+        </div>
 
         <TabsContent value="plan">
           <TodaysPlanTab
@@ -952,21 +936,6 @@ export function EndNoteShell({
               )}
             </>
           )}
-        </TabsContent>
-
-        <TabsContent value="tasks">
-          <AllTasksTab
-            allActivities={allActivities}
-            todayDate={seed.todayDate}
-            onStatusChange={handleStatusChange}
-            onUpdateActivity={handleUpdateActivity}
-            onDeleteActivity={handleDeleteActivity}
-            onPostponeClick={setPostponeTarget}
-            onHistoryClick={setHistoryTarget}
-            onOpenDate={(dateStr, targetTab = "plan") =>
-              void navigateToDate(dateStr, targetTab)
-            }
-          />
         </TabsContent>
 
         <TabsContent value="recurring">

@@ -14,6 +14,7 @@ export type SearchRecordKind =
   | "daily_note"
   | "learning_item"
   | "learning_journal_entry"
+  | "tool_vault_item"
   | "inbox_item"
   | "milestone";
 

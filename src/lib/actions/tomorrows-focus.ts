@@ -36,6 +36,7 @@ const MAX_TOP_PRIORITIES = 3;
 function revalidateFocusPaths() {
   revalidatePath("/tomorrows-focus");
   revalidatePath("/home");
+  revalidatePath("/tasks");
   revalidatePath("/end-note");
 }
 

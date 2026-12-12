@@ -12,6 +12,7 @@ import {
 } from "@/lib/services/end-note.service";
 import { resolveUserProfileSummary } from "@/lib/services/profile.service";
 import { createClient } from "@/lib/supabase/server";
+import { parseTaskStatusOverrides } from "@/lib/utils/tasks-hub";
 import {
   createDailyActivitySchema,
   getTaskHistorySchema,
@@ -153,6 +154,7 @@ export async function saveDailyNoteAction(
 
   revalidatePath("/end-note");
   revalidatePath("/home");
+  revalidatePath("/tasks");
 
   return {
     success: true,
@@ -269,6 +271,7 @@ export async function createDailyActivityAction(
 
   revalidatePath("/end-note");
   revalidatePath("/home");
+  revalidatePath("/tasks");
 
   return {
     success: true,
@@ -342,24 +345,78 @@ export async function updateDailyActivityAction(
     patch.completed_at = nextCompletedAt;
   }
 
-  const { error: updateErr } = await supabase
+  let { error: updateErr } = await supabase
     .from("daily_activities")
     .update(patch)
     .eq("id", d.activityId)
     .eq("user_id", user.id);
 
+  const taskId = existing.task_id as string | null;
+  let usedStatusOverride = false;
+
+  if (
+    updateErr &&
+    (updateErr.code === "23514" ||
+      updateErr.message.toLowerCase().includes("status_check")) &&
+    (d.status === "not_started" || d.status === "on_hold")
+  ) {
+    const fallbackDbStatus = d.status === "on_hold" ? "postponed" : "pending";
+    const retry = await supabase
+      .from("daily_activities")
+      .update({ ...patch, status: fallbackDbStatus })
+      .eq("id", d.activityId)
+      .eq("user_id", user.id);
+    updateErr = retry.error;
+    if (!updateErr) {
+      usedStatusOverride = true;
+      const overrides = parseTaskStatusOverrides(
+        user.user_metadata?.task_status_overrides
+      );
+      overrides[d.activityId] = d.status;
+      if (taskId) {
+        overrides[taskId] = d.status;
+      }
+      await supabase.auth.updateUser({
+        data: { task_status_overrides: overrides },
+      });
+    }
+  }
+
   if (updateErr) {
     return { success: false, error: updateErr.message };
   }
 
-  const taskId = existing.task_id as string | null;
+  if (d.status !== undefined && !usedStatusOverride) {
+    const overrides = parseTaskStatusOverrides(
+      user.user_metadata?.task_status_overrides
+    );
+    let dirty = false;
+    if (overrides[d.activityId]) {
+      delete overrides[d.activityId];
+      dirty = true;
+    }
+    if (taskId && overrides[taskId]) {
+      delete overrides[taskId];
+      dirty = true;
+    }
+    if (dirty) {
+      await supabase.auth.updateUser({
+        data: { task_status_overrides: overrides },
+      });
+    }
+  }
+
   if (taskId) {
     const taskPatch: Record<string, unknown> = {};
     if (d.title !== undefined) taskPatch.title = d.title;
     if (d.notes !== undefined) taskPatch.description = d.notes || null;
     if (d.priority !== undefined) taskPatch.priority = d.priority;
     if (d.status !== undefined) {
-      taskPatch.status = d.status;
+      taskPatch.status = usedStatusOverride
+        ? d.status === "on_hold"
+          ? "postponed"
+          : "pending"
+        : d.status;
       taskPatch.completed_at = nextCompletedAt;
     }
 
@@ -392,6 +449,7 @@ export async function updateDailyActivityAction(
 
   revalidatePath("/end-note");
   revalidatePath("/home");
+  revalidatePath("/tasks");
 
   return { success: true, data: { completedAt: nextCompletedAt } };
 }
@@ -425,8 +483,27 @@ export async function deleteDailyActivityAction(
     return { success: false, error: delErr.message };
   }
 
+  const linkedTaskId = existing.task_id as string | null;
+  if (linkedTaskId) {
+    const { count } = await supabase
+      .from("daily_activities")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id)
+      .eq("task_id", linkedTaskId)
+      .is("archived_at", null);
+
+    if ((count ?? 0) === 0) {
+      await supabase
+        .from("tasks")
+        .update({ archived_at: nowIso })
+        .eq("id", linkedTaskId)
+        .eq("user_id", user.id);
+    }
+  }
+
   revalidatePath("/end-note");
   revalidatePath("/home");
+  revalidatePath("/tasks");
   return { success: true };
 }
 
@@ -461,6 +538,7 @@ export async function postponeActivityAction(
 
   revalidatePath("/end-note");
   revalidatePath("/home");
+  revalidatePath("/tasks");
 
   return { success: true, data: { targetDate: res.targetDate } };
 }

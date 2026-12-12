@@ -98,6 +98,7 @@ export const backupDataSchema = z.object({
   learning_items: z.array(backupRowSchema).optional(),
   learning_journal_entries: z.array(backupRowSchema).optional(),
   learning_references: z.array(backupRowSchema).optional(),
+  tool_vault_items: z.array(backupRowSchema).optional(),
   milestones: z.array(backupRowSchema).optional(),
   milestone_tasks: z.array(backupRowSchema).optional(),
   milestone_learning_items: z.array(backupRowSchema).optional(),

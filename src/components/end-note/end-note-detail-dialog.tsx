@@ -119,8 +119,18 @@ function ActivityReadOnlyGroup({
                 <Badge variant="secondary" className="text-[10px] capitalize">
                   {item.status === "postponed"
                     ? "Carried forward"
-                    : item.status.replace("_", " ")}
+                    : item.status === "blocked"
+                      ? "Pending Response"
+                      : item.status.replace("_", " ")}
                 </Badge>
+                {item.status === "completed" && item.completedAt && (
+                  <Badge
+                    variant="outline"
+                    className="border-success/35 bg-success/10 text-[10px] text-success"
+                  >
+                    Done {format(parseISO(item.completedAt), "MMM d, h:mm a")}
+                  </Badge>
+                )}
                 {item.recurrenceRuleId && (
                   <Badge
                     variant="outline"

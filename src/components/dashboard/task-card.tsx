@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, Circle, Clock } from "lucide-react";
+import { TaskStatusDropdown } from "@/components/shared/task-status-dropdown";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type {
@@ -13,20 +14,6 @@ const PRIORITY_STYLE: Record<DashboardTaskPriority, string> = {
   high: "border-warning/40 bg-warning/12 text-warning",
   medium: "border-primary/30 bg-primary/10 text-primary",
   low: "border-border bg-muted text-muted-foreground",
-};
-
-const STATUS_STYLE: Record<DashboardTaskStatus, string> = {
-  completed: "border-success/40 bg-success/15 text-success",
-  in_progress: "border-primary/40 bg-primary/12 text-primary",
-  pending: "border-warning/40 bg-warning/15 text-warning",
-  postponed: "border-warning/40 bg-warning/10 text-warning",
-};
-
-const STATUS_LABEL: Record<DashboardTaskStatus, string> = {
-  completed: "Completed",
-  in_progress: "In Progress",
-  pending: "Pending",
-  postponed: "Postponed",
 };
 
 export function TaskCard({
@@ -80,22 +67,14 @@ export function TaskCard({
             {task.title}
           </p>
 
-          <select
-            aria-label={`Status for ${task.title}`}
+          <TaskStatusDropdown
+            ariaLabel={`Status for ${task.title}`}
+            size="sm"
             value={task.status}
-            onChange={(e) =>
-              onStatusChange(task.id, e.target.value as DashboardTaskStatus)
+            onChange={(nextStatus) =>
+              onStatusChange(task.id, nextStatus as DashboardTaskStatus)
             }
-            className={cn(
-              "h-6 rounded-md border px-2 text-[11px] font-medium outline-none transition-colors cursor-pointer",
-              STATUS_STYLE[task.status]
-            )}
-          >
-            <option value="pending">{STATUS_LABEL.pending}</option>
-            <option value="in_progress">{STATUS_LABEL.in_progress}</option>
-            <option value="completed">{STATUS_LABEL.completed}</option>
-            <option value="postponed">{STATUS_LABEL.postponed}</option>
-          </select>
+          />
         </div>
 
         {task.description && (

@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  CheckSquare,
   Compass,
   FileText,
   Flag,
@@ -14,6 +15,7 @@ import type { NavItemConfig } from "@/config/navigation";
 
 const ICON_MAP = {
   home: Home,
+  "check-square": CheckSquare,
   "notebook-pen": NotebookPen,
   target: Target,
   "graduation-cap": GraduationCap,

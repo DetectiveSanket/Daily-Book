@@ -6,10 +6,14 @@ import type { InboxSummarySeed } from "@/types/inbox";
 import type { HomeTomorrowsFocusSummary } from "@/types/tomorrows-focus";
 
 export type DashboardTaskStatus =
+  | "not_started"
   | "pending"
   | "in_progress"
+  | "on_hold"
+  | "blocked"
   | "completed"
-  | "postponed";
+  | "postponed"
+  | "cancelled";
 
 export type DashboardTaskPriority = "low" | "medium" | "high";
 

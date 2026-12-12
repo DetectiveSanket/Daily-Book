@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { EndNoteShell } from "@/components/end-note/end-note-shell";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -21,13 +22,15 @@ async function EndNoteContent({
   const user = await requireAuthenticatedUser("/login");
   const profile = await resolveUserProfileSummary(user);
   const params = await searchParams;
+  if (params.tab === "tasks") {
+    redirect("/tasks");
+  }
 
   const todayDate = getLocalDateInTimezone(profile.timezone);
   const selectedDate = isValidIsoDate(params.date) ? params.date : todayDate;
   const initialTab =
     params.tab === "eod" ||
     params.tab === "all" ||
-    params.tab === "tasks" ||
     params.tab === "recurring"
       ? params.tab
       : "plan";

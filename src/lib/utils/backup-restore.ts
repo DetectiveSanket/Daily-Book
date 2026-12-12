@@ -33,6 +33,7 @@ export const TABLE_RESTORE_ORDER: readonly BackupTableName[] = [
   "learning_items",
   "learning_journal_entries",
   "learning_references",
+  "tool_vault_items",
   "milestones",
   "milestone_tasks",
   "milestone_learning_items",
@@ -405,6 +406,7 @@ export function prepareRowForRestore(
       remapField("daily_activity_id");
       break;
     case "learning_items":
+    case "tool_vault_items":
       remapField("domain_id");
       remapField("category_id");
       break;

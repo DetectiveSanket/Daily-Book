@@ -59,6 +59,7 @@ function isMissingColumnError(message: string): boolean {
 
 function revalidateLearningPaths() {
   revalidatePath("/learning");
+  revalidatePath("/tasks");
   revalidatePath("/home");
   revalidatePath("/analytics");
   revalidatePath("/reports");

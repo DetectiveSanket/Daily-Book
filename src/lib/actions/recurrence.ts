@@ -148,6 +148,7 @@ export async function createRecurrenceRuleAction(
 
   revalidatePath("/end-note");
   revalidatePath("/home");
+  revalidatePath("/tasks");
 
   return {
     success: true,
@@ -288,6 +289,7 @@ export async function updateRecurrenceRuleAction(
 
   revalidatePath("/end-note");
   revalidatePath("/home");
+  revalidatePath("/tasks");
 
   return { success: true, data: { rule } };
 }
@@ -341,6 +343,7 @@ export async function toggleRecurrenceRuleAction(
 
   revalidatePath("/end-note");
   revalidatePath("/home");
+  revalidatePath("/tasks");
 
   return { success: true, data: { rule } };
 }
@@ -377,6 +380,7 @@ export async function deleteRecurrenceRuleAction(
 
   revalidatePath("/end-note");
   revalidatePath("/home");
+  revalidatePath("/tasks");
 
   return { success: true };
 }

@@ -13,6 +13,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { TaskStatusDropdown } from "@/components/shared/task-status-dropdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,15 +28,6 @@ const PRIORITY_STYLE: Record<ActivityPriority, string> = {
   high: "border-warning/40 bg-warning/10 text-warning",
   medium: "border-primary/30 bg-primary/10 text-primary",
   low: "border-border bg-muted text-muted-foreground",
-};
-
-const STATUS_STYLE: Record<ActivityStatus, string> = {
-  pending: "border-border bg-muted/60 text-foreground",
-  in_progress: "border-primary/40 bg-primary/12 text-primary",
-  completed: "border-success/40 bg-success/15 text-success",
-  postponed: "border-warning/40 bg-warning/15 text-warning",
-  blocked: "border-destructive/40 bg-destructive/10 text-destructive",
-  cancelled: "border-border bg-muted text-muted-foreground",
 };
 
 export function ActivityItemRow({
@@ -193,23 +185,14 @@ export function ActivityItemRow({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <select
-              aria-label={`Status for ${activity.title}`}
+            <TaskStatusDropdown
+              ariaLabel={`Status for ${activity.title}`}
               value={activity.status}
-              onChange={(e) =>
-                onStatusChange(activity.id, e.target.value as ActivityStatus)
+              pendingLabel={pendingLabel}
+              onChange={(nextStatus) =>
+                onStatusChange(activity.id, nextStatus)
               }
-              className={cn(
-                "h-7 rounded-md border px-2 text-[11px] font-medium outline-none transition-colors cursor-pointer",
-                STATUS_STYLE[activity.status]
-              )}
-            >
-              <option value="pending">{pendingLabel}</option>
-              <option value="in_progress">In Progress</option>
-              <option value="completed">Completed</option>
-              <option value="postponed">Postponed</option>
-              <option value="cancelled">Cancelled</option>
-            </select>
+            />
           </div>
         </div>
 

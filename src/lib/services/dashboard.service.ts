@@ -4,6 +4,10 @@ import { getHomeInboxSummary } from "@/lib/services/inbox.service";
 import { getHomeTomorrowsFocusSummary } from "@/lib/services/tomorrows-focus.service";
 import { createClient } from "@/lib/supabase/server";
 import { addDaysToIsoDate } from "@/lib/utils/date";
+import {
+  parseTaskStatusOverrides,
+  resolveOverriddenStatus,
+} from "@/lib/utils/tasks-hub";
 import type {
   DashboardCategory,
   DailyNotePreview,
@@ -221,9 +225,13 @@ function buildMockDailyNotes(todayStr: string): DailyNotePreview[] {
 
 function normalizeStatus(status: string): DashboardTaskStatus {
   if (
+    status === "not_started" ||
     status === "completed" ||
     status === "in_progress" ||
-    status === "postponed"
+    status === "on_hold" ||
+    status === "blocked" ||
+    status === "postponed" ||
+    status === "cancelled"
   ) {
     return status;
   }
@@ -250,7 +258,7 @@ class SupabaseHomeDashboardRepository implements HomeDashboardRepository {
 
     const tomorrowDate = addDaysToIsoDate(localDate, 1);
 
-    const [activitiesRes, notesRes, inboxSummary, tomorrowsFocus] =
+    const [activitiesRes, notesRes, inboxSummary, tomorrowsFocus, authRes] =
       await Promise.all([
         supabase
           .from("daily_activities")
@@ -274,6 +282,7 @@ class SupabaseHomeDashboardRepository implements HomeDashboardRepository {
           .limit(90),
         getHomeInboxSummary(userId),
         getHomeTomorrowsFocusSummary(userId, tomorrowDate),
+        supabase.auth.getUser(),
       ]);
 
     if (activitiesRes.error || notesRes.error) {
@@ -301,6 +310,10 @@ class SupabaseHomeDashboardRepository implements HomeDashboardRepository {
       created_at: string;
     }>;
 
+    const statusOverrides = parseTaskStatusOverrides(
+      authRes.data.user?.user_metadata?.task_status_overrides
+    );
+
     const tasks: DashboardTask[] = rawActivities.map((act) => ({
       id: act.id,
       title: act.title,
@@ -312,7 +325,11 @@ class SupabaseHomeDashboardRepository implements HomeDashboardRepository {
             ? "Deep Work"
             : "General",
       priority: act.priority ?? "medium",
-      status: normalizeStatus(act.status),
+      status: resolveOverriddenStatus(
+        normalizeStatus(act.status),
+        statusOverrides,
+        act.id
+      ),
       scheduledDate: act.scheduled_date,
       createdAt: act.created_at,
       completedAt: act.completed_at ?? undefined,

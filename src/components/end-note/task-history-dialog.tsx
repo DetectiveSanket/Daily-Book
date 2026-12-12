@@ -101,11 +101,13 @@ const EVENT_META: Record<
 };
 
 const STATUS_LABELS: Record<string, string> = {
+  not_started: "Not Started",
   pending: "Pending",
   in_progress: "In Progress",
+  on_hold: "On Hold",
   completed: "Completed",
   postponed: "Postponed",
-  blocked: "Blocked",
+  blocked: "Pending Response",
   cancelled: "Cancelled",
 };
 

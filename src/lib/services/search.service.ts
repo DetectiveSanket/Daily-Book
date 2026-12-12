@@ -1,9 +1,14 @@
 import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isMissingToolVaultTableError,
+  parseFallbackVaultItems,
+} from "@/lib/services/tool-vault.service";
 import { createClient } from "@/lib/supabase/server";
 import {
   buildSearchSnippet,
   sanitizeSearchQuery,
 } from "@/lib/utils/search-highlight";
+import { isValidTaskHubTab } from "@/lib/utils/tasks-hub";
 import type {
   SearchFilterParams,
   SearchResponse,
@@ -78,6 +83,18 @@ interface LearningJournalSearchRow {
   practical_experiments: string | null;
   questions: string | null;
   next_steps: string | null;
+  updated_at: string;
+}
+
+interface ToolVaultSearchRow {
+  id: string;
+  name: string;
+  description: string;
+  resource_kind: string;
+  url: string | null;
+  use_cases: string | null;
+  discovered_from: string | null;
+  try_status: string;
   updated_at: string;
 }
 
@@ -193,6 +210,9 @@ async function searchTasksModule(
 
   const seenTaskIds = new Set(taskRows.map((t) => t.id));
 
+  const statusToHubTab = (rawStatus: string) =>
+    isValidTaskHubTab(rawStatus) ? rawStatus : "pending";
+
   const taskItems: SearchResultItem[] = taskRows.map((row) => ({
     id: row.id,
     module: "tasks",
@@ -203,7 +223,7 @@ async function searchTasksModule(
     priority: row.priority,
     date: row.current_scheduled_date,
     updatedAt: row.updated_at,
-    href: `/home?date=${row.current_scheduled_date}&task=${row.id}`,
+    href: `/tasks?tab=${statusToHubTab(row.status)}&highlight=${row.id}`,
     meta: {
       category: row.category,
     },
@@ -221,7 +241,7 @@ async function searchTasksModule(
       priority: row.priority,
       date: row.scheduled_date,
       updatedAt: row.updated_at,
-      href: `/end-note?tab=${row.activity_kind === "unplanned" ? "eod" : "plan"}&date=${row.scheduled_date}`,
+      href: `/tasks?tab=${statusToHubTab(row.status)}&highlight=${row.id}`,
       meta: {
         activityKind: row.activity_kind,
       },
@@ -401,9 +421,39 @@ async function searchLearningModule(
     journalQuery = journalQuery.lte("entry_date", params.dateTo);
   }
 
-  const [itemsRes, journalRes] = await Promise.all([
+  let vaultQuery = params.status
+    ? null
+    : supabase
+        .from("tool_vault_items")
+        .select(
+          "id, name, description, resource_kind, url, use_cases, discovered_from, try_status, updated_at",
+          { count: "exact" }
+        )
+        .eq("user_id", userId)
+        .is("archived_at", null)
+        .or(
+          [
+            `name.ilike.%${pattern}%`,
+            `description.ilike.%${pattern}%`,
+            `use_cases.ilike.%${pattern}%`,
+            `discovered_from.ilike.%${pattern}%`,
+            `url.ilike.%${pattern}%`,
+          ].join(",")
+        )
+        .order("updated_at", { ascending: false })
+        .range(sliceOffset, sliceOffset + sliceLimit - 1);
+
+  if (vaultQuery && params.dateFrom) {
+    vaultQuery = vaultQuery.gte("updated_at", `${params.dateFrom}T00:00:00.000Z`);
+  }
+  if (vaultQuery && params.dateTo) {
+    vaultQuery = vaultQuery.lte("updated_at", `${params.dateTo}T23:59:59.999Z`);
+  }
+
+  const [itemsRes, journalRes, vaultRes] = await Promise.all([
     itemsQuery,
     journalQuery ?? Promise.resolve({ data: [], count: 0, error: null }),
+    vaultQuery ?? Promise.resolve({ data: [], count: 0, error: null }),
   ]);
 
   if (itemsRes.error) {
@@ -413,6 +463,60 @@ async function searchLearningModule(
     throw new Error(
       `Learning journal search failed: ${journalRes.error.message}`
     );
+  }
+
+  let vaultResults: SearchResultItem[] = [];
+  let vaultTotal = 0;
+
+  if (vaultRes.error && isMissingToolVaultTableError(vaultRes.error)) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    const qLower = rawQuery.trim().toLowerCase();
+    const matched = parseFallbackVaultItems(
+      user?.user_metadata?.tool_vault_fallback,
+      userId
+    ).filter((item) =>
+      `${item.name} ${item.description} ${item.useCases} ${item.discoveredFrom} ${item.url ?? ""} ${item.tags.join(" ")}`
+        .toLowerCase()
+        .includes(qLower)
+    );
+    vaultTotal = matched.length;
+    vaultResults = matched
+      .slice(sliceOffset, sliceOffset + sliceLimit)
+      .map((item) => ({
+        id: item.id,
+        module: "learning",
+        kind: "tool_vault_item",
+        title: item.name,
+        snippet: buildSearchSnippet(
+          [item.description, item.useCases, item.url],
+          rawQuery
+        ),
+        status: item.tryStatus,
+        priority: null,
+        date: item.updatedAt.slice(0, 10),
+        updatedAt: item.updatedAt,
+        href: `/learning?tab=vault&vault=${item.id}`,
+      }));
+  } else if (!vaultRes.error) {
+    const vaultRows = (vaultRes.data ?? []) as ToolVaultSearchRow[];
+    vaultTotal = vaultRes.count ?? vaultRows.length;
+    vaultResults = vaultRows.map((row) => ({
+      id: row.id,
+      module: "learning",
+      kind: "tool_vault_item",
+      title: row.name,
+      snippet: buildSearchSnippet(
+        [row.description, row.use_cases, row.url],
+        rawQuery
+      ),
+      status: row.try_status,
+      priority: null,
+      date: row.updated_at.slice(0, 10),
+      updatedAt: row.updated_at,
+      href: `/learning?tab=vault&vault=${row.id}`,
+    }));
   }
 
   const itemRows = (itemsRes.data ?? []) as LearningItemSearchRow[];
@@ -459,16 +563,17 @@ async function searchLearningModule(
     },
   }));
 
-  const combined = [...learningResults, ...journalResults].sort((a, b) =>
-    b.updatedAt.localeCompare(a.updatedAt)
+  const combined = [...learningResults, ...journalResults, ...vaultResults].sort(
+    (a, b) => b.updatedAt.localeCompare(a.updatedAt)
   );
 
   const itemsTotal = itemsRes.count ?? itemRows.length;
   const journalTotal = journalRes.count ?? journalRows.length;
-  const total = itemsTotal + journalTotal;
+  const total = itemsTotal + journalTotal + vaultTotal;
   const hasMore =
     sliceOffset + itemRows.length < itemsTotal ||
-    sliceOffset + journalRows.length < journalTotal;
+    sliceOffset + journalRows.length < journalTotal ||
+    sliceOffset + vaultResults.length < vaultTotal;
 
   return {
     items: combined.slice(0, sliceLimit),

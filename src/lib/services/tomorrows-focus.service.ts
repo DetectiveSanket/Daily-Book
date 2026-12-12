@@ -98,7 +98,7 @@ export async function getTomorrowsFocusSeed(params: {
         .eq("user_id", userId)
         .eq("scheduled_date", selectedDate)
         .is("archived_at", null)
-        .neq("status", "cancelled")
+        .in("status", ["not_started", "pending", "in_progress", "blocked"])
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: true }),
       supabase
@@ -107,7 +107,14 @@ export async function getTomorrowsFocusSeed(params: {
           "id, title, description, priority, status, current_scheduled_date, original_scheduled_date, postponement_count"
         )
         .eq("user_id", userId)
-        .in("status", ["pending", "in_progress", "postponed"])
+        .in("status", [
+          "not_started",
+          "pending",
+          "in_progress",
+          "on_hold",
+          "blocked",
+          "postponed",
+        ])
         .is("archived_at", null)
         .order("current_scheduled_date", { ascending: true })
         .order("created_at", { ascending: false })
@@ -119,7 +126,7 @@ export async function getTomorrowsFocusSeed(params: {
         )
         .eq("user_id", userId)
         .eq("scheduled_date", todayDate)
-        .in("status", ["pending", "in_progress"])
+        .in("status", ["not_started", "pending", "in_progress", "blocked"])
         .is("archived_at", null)
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: true }),
@@ -217,7 +224,7 @@ export async function getHomeTomorrowsFocusSummary(
       .eq("user_id", userId)
       .eq("scheduled_date", tomorrowDate)
       .is("archived_at", null)
-      .neq("status", "cancelled")
+      .in("status", ["pending", "in_progress", "blocked"])
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true }),
   ]);

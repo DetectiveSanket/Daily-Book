@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CalendarCheck2, Plus, Repeat, Star } from "lucide-react";
+import Link from "next/link";
+import { ArrowUpRight, CalendarCheck2, CheckCircle2, Plus, Repeat, Star } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +14,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { isActiveDailyTaskStatus } from "@/lib/utils/tasks-hub";
 import type {
   ActivityKind,
   ActivityPriority,
@@ -61,11 +63,18 @@ export function TodaysPlanTab({
   const [showNotesInput, setShowNotesInput] = useState(false);
   const [priority, setPriority] = useState<ActivityPriority>("medium");
   const [isFocus, setIsFocus] = useState(false);
-  const [filter, setFilter] = useState<"all" | "active" | "completed" | "postponed">("all");
+  const [filter, setFilter] = useState<
+    "all" | "not_started" | "pending" | "in_progress" | "blocked"
+  >("all");
 
   const planned = useMemo(
     () => activities.filter((a) => a.activityKind === "planned"),
     [activities]
+  );
+
+  const activePlanned = useMemo(
+    () => planned.filter((a) => isActiveDailyTaskStatus(a.status)),
+    [planned]
   );
 
   const stats = useMemo(() => {
@@ -81,21 +90,20 @@ export function TodaysPlanTab({
   }, [planned]);
 
   const focusItems = useMemo(
-    () => planned.filter((a) => a.isFocus),
-    [planned]
+    () => activePlanned.filter((a) => a.isFocus),
+    [activePlanned]
   );
 
   const filteredItems = useMemo(() => {
-    return planned.filter((item) => {
+    return activePlanned.filter((item) => {
       if (focusItems.length > 0 && item.isFocus) return false;
-      if (filter === "active") {
-        return item.status === "pending" || item.status === "in_progress";
-      }
-      if (filter === "completed") return item.status === "completed";
-      if (filter === "postponed") return item.status === "postponed";
+      if (filter === "not_started") return item.status === "not_started";
+      if (filter === "pending") return item.status === "pending";
+      if (filter === "in_progress") return item.status === "in_progress";
+      if (filter === "blocked") return item.status === "blocked";
       return true;
     });
-  }, [planned, focusItems.length, filter]);
+  }, [activePlanned, focusItems.length, filter]);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -134,19 +142,24 @@ export function TodaysPlanTab({
               <Badge variant="outline" className="text-xs">
                 {stats.active} Active
               </Badge>
-              <Badge
-                variant="outline"
-                className="border-success/40 bg-success/10 text-xs text-success"
-              >
-                {stats.completed} Done
-              </Badge>
+              {stats.completed > 0 && (
+                <Link
+                  href="/tasks?tab=completed"
+                  className="inline-flex items-center gap-1 rounded-full border border-success/40 bg-success/10 px-2.5 py-0.5 text-xs font-medium text-success transition-colors hover:bg-success/20"
+                >
+                  <CheckCircle2 className="h-3 w-3" />
+                  {stats.completed} Done &middot; View
+                  <ArrowUpRight className="h-3 w-3" />
+                </Link>
+              )}
               {stats.postponed > 0 && (
-                <Badge
-                  variant="outline"
-                  className="border-warning/40 bg-warning/10 text-xs text-warning"
+                <Link
+                  href="/tasks?tab=postponed"
+                  className="inline-flex items-center gap-1 rounded-full border border-warning/40 bg-warning/10 px-2.5 py-0.5 text-xs font-medium text-warning transition-colors hover:bg-warning/20"
                 >
                   {stats.postponed} Postponed
-                </Badge>
+                  <ArrowUpRight className="h-3 w-3" />
+                </Link>
               )}
               {onNewRecurringClick && (
                 <Button
@@ -273,20 +286,25 @@ export function TodaysPlanTab({
                 : `Planned Activities (${filteredItems.length})`}
             </CardTitle>
             <div className="flex flex-wrap gap-1.5">
-              {(["all", "active", "completed", "postponed"] as const).map(
-                (key) => (
-                  <Button
-                    key={key}
-                    type="button"
-                    size="xs"
-                    variant={filter === key ? "default" : "outline"}
-                    onClick={() => setFilter(key)}
-                    className="capitalize"
-                  >
-                    {key}
-                  </Button>
-                )
-              )}
+              {(
+                [
+                  { key: "all", label: "All Active" },
+                  { key: "not_started", label: "Not Started" },
+                  { key: "pending", label: "Pending" },
+                  { key: "in_progress", label: "In Progress" },
+                  { key: "blocked", label: "Pending Response" },
+                ] as const
+              ).map(({ key, label }) => (
+                <Button
+                  key={key}
+                  type="button"
+                  size="xs"
+                  variant={filter === key ? "default" : "outline"}
+                  onClick={() => setFilter(key)}
+                >
+                  {label}
+                </Button>
+              ))}
             </div>
           </div>
         </CardHeader>
@@ -294,14 +312,18 @@ export function TodaysPlanTab({
           {filteredItems.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border p-6 text-center">
               <p className="text-sm font-medium">
-                {planned.length === 0
-                  ? "No planned activities yet"
-                  : "No activities match this filter"}
+                {activePlanned.length === 0 && stats.completed > 0
+                  ? "All planned tasks for today are completed!"
+                  : planned.length === 0
+                    ? "No planned activities yet"
+                    : "No active tasks match this filter"}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                {planned.length === 0
-                  ? "Add your first planned activity above to start structuring your day."
-                  : "Switch filter to view all planned activities."}
+                {activePlanned.length === 0 && stats.completed > 0
+                  ? "Completed tasks have moved to your Completed Tasks list."
+                  : planned.length === 0
+                    ? "Add your first planned activity above to start structuring your day."
+                    : "Switch filter to view all active planned tasks."}
               </p>
             </div>
           ) : (

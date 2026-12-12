@@ -50,6 +50,7 @@ function isMissingColumnError(message: string): boolean {
 function revalidateMilestonePaths() {
   revalidatePath("/milestones");
   revalidatePath("/home");
+  revalidatePath("/tasks");
   revalidatePath("/learning");
   revalidatePath("/end-note");
 }

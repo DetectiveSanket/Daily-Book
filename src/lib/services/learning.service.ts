@@ -1,4 +1,5 @@
 import { isSupabaseConfigured } from "@/lib/env";
+import { getToolVaultSeedForUser } from "@/lib/services/tool-vault.service";
 import { createClient } from "@/lib/supabase/server";
 import {
   buildRecentLearningActivity,
@@ -251,6 +252,7 @@ export async function getLearningWorkspaceSeed(
   timezone: string
 ): Promise<LearningWorkspaceSeed> {
   if (!isSupabaseConfigured()) {
+    const demoVault = await getToolVaultSeedForUser(userId);
     return {
       todayDate,
       timezone,
@@ -263,12 +265,14 @@ export async function getLearningWorkspaceSeed(
       domainProgress: [],
       streak: computeLearningStreak([], [], todayDate, timezone),
       recentActivity: [],
+      toolVaultItems: demoVault.items,
+      toolVaultStorageMode: demoVault.storageMode,
     };
   }
 
   const supabase = await createClient();
 
-  const [domainsRes, categoriesRes, itemsRes, journalRes, refsRes] =
+  const [domainsRes, categoriesRes, itemsRes, journalRes, refsRes, vaultSeed] =
     await Promise.all([
       supabase
         .from("domains")
@@ -302,6 +306,7 @@ export async function getLearningWorkspaceSeed(
         .select("*")
         .eq("user_id", userId)
         .order("created_at", { ascending: false }),
+      getToolVaultSeedForUser(userId),
     ]);
 
   if (domainsRes.error) {
@@ -419,5 +424,7 @@ export async function getLearningWorkspaceSeed(
     domainProgress,
     streak,
     recentActivity,
+    toolVaultItems: vaultSeed.items,
+    toolVaultStorageMode: vaultSeed.storageMode,
   };
 }

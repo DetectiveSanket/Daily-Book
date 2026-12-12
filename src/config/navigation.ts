@@ -3,6 +3,7 @@ export interface NavItemConfig {
   href: string;
   icon:
     | "home"
+    | "check-square"
     | "notebook-pen"
     | "target"
     | "graduation-cap"
@@ -21,6 +22,12 @@ export const WORKSPACE_NAV_ITEMS: NavItemConfig[] = [
     href: "/home",
     icon: "home",
     description: "Daily overview, calendar, and tasks",
+  },
+  {
+    title: "Tasks",
+    href: "/tasks",
+    icon: "check-square",
+    description: "Completed, pending, in-progress, pending response, postponed, and cancelled tasks",
   },
   {
     title: "END Note",

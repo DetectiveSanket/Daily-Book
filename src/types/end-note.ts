@@ -14,8 +14,10 @@ export type ActivityKind = "planned" | "unplanned";
 export type ActivityPriority = "low" | "medium" | "high";
 
 export type ActivityStatus =
+  | "not_started"
   | "pending"
   | "in_progress"
+  | "on_hold"
   | "completed"
   | "postponed"
   | "blocked"

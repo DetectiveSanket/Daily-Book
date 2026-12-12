@@ -55,6 +55,7 @@
 }
 
 :root {
+  color-scheme: light;
   --background: #F5F7F8;
   --foreground: #17212B;
   --surface: #FFFFFF;
@@ -96,6 +97,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: #0B1220;
   --foreground: #E5EDF5;
   --surface: #111C2E;
@@ -164,6 +166,11 @@
   }
   html {
     @apply font-sans;
+  }
+  select option,
+  select optgroup {
+    background-color: var(--popover);
+    color: var(--popover-foreground);
   }
 }
 

@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 async function LearningContent({
   searchParams,
 }: {
-  searchParams: Promise<{ item?: string }>;
+  searchParams: Promise<{ item?: string; tab?: string; vault?: string }>;
 }) {
   await connection();
   const user = await requireAuthenticatedUser("/login");
@@ -29,11 +29,20 @@ async function LearningContent({
     profile.timezone
   );
 
+  const initialTab =
+    params.tab === "vault" ||
+    params.tab === "domains" ||
+    params.tab === "progress"
+      ? params.tab
+      : "topics";
+
   return (
     <LearningDashboard
-      key={params.item ?? "default"}
+      key={`${params.item ?? "default"}-${initialTab}-${params.vault ?? "none"}`}
       seed={seed}
       initialItemId={params.item ?? null}
+      initialTab={initialTab}
+      highlightVaultId={params.vault ?? null}
     />
   );
 }
@@ -41,7 +50,7 @@ async function LearningContent({
 export default function LearningPage({
   searchParams,
 }: {
-  searchParams: Promise<{ item?: string }>;
+  searchParams: Promise<{ item?: string; tab?: string; vault?: string }>;
 }) {
   return (
     <Suspense

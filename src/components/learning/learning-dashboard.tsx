@@ -6,6 +6,7 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  Compass,
   Flame,
   FolderTree,
   GraduationCap,
@@ -19,6 +20,7 @@ import {
   Sparkles,
   Star,
   TrendingUp,
+  Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -68,8 +70,11 @@ import {
 import { LearningItemDetailDialog } from "./learning-item-detail-dialog";
 import { LearningItemDialog } from "./learning-item-dialog";
 import { LearningProgressPanel } from "./learning-progress-panel";
+import { ToolVaultDialog } from "./tool-vault-dialog";
+import { ToolVaultTab } from "./tool-vault-tab";
+import type { ToolVaultItemRecord } from "@/types/tool-vault";
 
-type LearningTab = "topics" | "domains" | "progress";
+type LearningTab = "topics" | "vault" | "domains" | "progress";
 type ViewMode = "grid" | "grouped";
 type SortOption = "updated" | "created" | "priority" | "target_date";
 
@@ -82,22 +87,37 @@ const PRIORITY_RANK: Record<LearningPriority, number> = {
 export function LearningDashboard({
   seed,
   initialItemId = null,
+  initialTab = "topics",
+  highlightVaultId = null,
 }: {
   seed: LearningWorkspaceSeed;
   initialItemId?: string | null;
+  initialTab?: LearningTab;
+  highlightVaultId?: string | null;
 }) {
-  const [activeTab, setActiveTab] = useState<LearningTab>("topics");
+  const [activeTab, setActiveTab] = useState<LearningTab>(initialTab);
   const [domains, setDomains] = useState<DomainRecord[]>(seed.domains);
   const [categories, setCategories] = useState<CategoryRecord[]>(
     seed.categories
   );
   const [items, setItems] = useState<LearningItemRecord[]>(seed.items);
+  const [prevSeedItems, setPrevSeedItems] = useState<LearningItemRecord[]>(
+    seed.items
+  );
+  if (prevSeedItems !== seed.items) {
+    setPrevSeedItems(seed.items);
+    setItems(seed.items);
+  }
   const [journalEntries, setJournalEntries] = useState<
     LearningJournalEntryRecord[]
   >(seed.journalEntries);
   const [references, setReferences] = useState<LearningReferenceRecord[]>(
     seed.references
   );
+  const [toolVaultItems, setToolVaultItems] = useState<ToolVaultItemRecord[]>(
+    seed.toolVaultItems ?? []
+  );
+  const [vaultDialogOpen, setVaultDialogOpen] = useState(false);
 
   // Quick capture
   const [quickTitle, setQuickTitle] = useState("");
@@ -564,6 +584,15 @@ export function LearningDashboard({
           <Button
             variant="outline"
             size="sm"
+            onClick={() => setVaultDialogOpen(true)}
+            className="gap-1.5"
+          >
+            <Wrench className="h-4 w-4 text-primary" />
+            Save Tool / Repo
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => setActiveTab("domains")}
           >
             <FolderTree className="h-4 w-4" />
@@ -686,16 +715,30 @@ export function LearningDashboard({
       {/* Main Workspace Tabs */}
       <Tabs
         value={activeTab}
-        onValueChange={(v) => setActiveTab(v as LearningTab)}
+        onValueChange={(v) => {
+          const nextTab = v as LearningTab;
+          setActiveTab(nextTab);
+          const url = nextTab === "topics" ? "/learning" : `/learning?tab=${nextTab}`;
+          window.history.replaceState(null, "", url);
+        }}
         className="space-y-5"
       >
-        <TabsList className="grid w-full grid-cols-1 gap-2 sm:inline-flex sm:w-auto sm:gap-3 bg-transparent p-0 group-data-horizontal/tabs:h-auto">
+        <TabsList className="grid w-full grid-cols-2 gap-2 sm:inline-flex sm:w-auto sm:gap-3 bg-transparent p-0 group-data-horizontal/tabs:h-auto">
           <TabsTrigger
             value="topics"
             className="h-10 gap-2 rounded-xl border border-border bg-card px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground shadow-2xs transition-all hover:border-primary/40 hover:text-foreground data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm dark:data-active:border-primary dark:data-active:bg-primary dark:data-active:text-primary-foreground"
           >
             <BookOpen className="h-4 w-4 shrink-0" />
             <span className="truncate">Topics &amp; Dashboard</span>
+          </TabsTrigger>
+          <TabsTrigger
+            value="vault"
+            className="h-10 gap-2 rounded-xl border border-border bg-card px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground shadow-2xs transition-all hover:border-primary/40 hover:text-foreground data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm dark:data-active:border-primary dark:data-active:bg-primary dark:data-active:text-primary-foreground"
+          >
+            <Compass className="h-4 w-4 shrink-0" />
+            <span className="truncate">
+              Tool Vault ({toolVaultItems.length})
+            </span>
           </TabsTrigger>
           <TabsTrigger
             value="domains"
@@ -1072,7 +1115,33 @@ export function LearningDashboard({
             </CardContent>
           </Card>
         </TabsContent>
+
+        {/* TAB: TOOL VAULT */}
+        <TabsContent value="vault" className="mt-4">
+          <ToolVaultTab
+            items={toolVaultItems}
+            domains={domains}
+            categories={categories}
+            storageMode={seed.toolVaultStorageMode ?? "table"}
+            highlightId={highlightVaultId}
+            onItemsChange={setToolVaultItems}
+          />
+        </TabsContent>
       </Tabs>
+
+      {/* Quick Save Tool / Resource Dialog from Header */}
+      <ToolVaultDialog
+        key={`header-vault-${vaultDialogOpen}`}
+        open={vaultDialogOpen}
+        domains={domains}
+        categories={categories}
+        onOpenChange={setVaultDialogOpen}
+        onSaved={(saved) => {
+          setToolVaultItems((prev) => [saved, ...prev]);
+          setActiveTab("vault");
+          window.history.replaceState(null, "", "/learning?tab=vault");
+        }}
+      />
 
       {/* Create Topic Dialog */}
       <LearningItemDialog

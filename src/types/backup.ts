@@ -55,6 +55,7 @@ export const BACKUP_TABLE_NAMES = [
   "learning_items",
   "learning_journal_entries",
   "learning_references",
+  "tool_vault_items",
   "milestones",
   "milestone_tasks",
   "milestone_learning_items",
@@ -91,8 +92,8 @@ export const BACKUP_MODULES: readonly BackupModuleDefinition[] = [
   {
     key: "learning",
     label: "Learning & Exploration",
-    description: "Domains, categories, learning items, journal entries, and references.",
-    tables: ["domains", "categories", "learning_items", "learning_journal_entries", "learning_references"],
+    description: "Domains, categories, learning items, journal entries, references, and Tool Vault.",
+    tables: ["domains", "categories", "learning_items", "learning_journal_entries", "learning_references", "tool_vault_items"],
   },
   {
     key: "milestones",
@@ -166,6 +167,7 @@ export interface BackupDataPayload {
   learning_items?: BackupRecord[];
   learning_journal_entries?: BackupRecord[];
   learning_references?: BackupRecord[];
+  tool_vault_items?: BackupRecord[];
   milestones?: BackupRecord[];
   milestone_tasks?: BackupRecord[];
   milestone_learning_items?: BackupRecord[];

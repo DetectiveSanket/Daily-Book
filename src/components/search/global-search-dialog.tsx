@@ -117,11 +117,13 @@ const STATUS_OPTIONS_BY_MODULE: Record<
   ],
   tasks: [
     { value: "all", label: "All statuses" },
+    { value: "not_started", label: "Not Started" },
     { value: "pending", label: "Pending" },
     { value: "in_progress", label: "In Progress" },
+    { value: "on_hold", label: "On Hold" },
     { value: "completed", label: "Completed" },
     { value: "postponed", label: "Postponed" },
-    { value: "blocked", label: "Blocked" },
+    { value: "blocked", label: "Pending Response" },
     { value: "cancelled", label: "Cancelled" },
   ],
   end_notes: [
@@ -154,6 +156,7 @@ const STATUS_OPTIONS_BY_MODULE: Record<
 };
 
 function formatStatusLabel(status: string): string {
+  if (status === "blocked") return "Pending Response";
   return status
     .split("_")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))

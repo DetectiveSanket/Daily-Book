@@ -19,8 +19,10 @@ export const dailyNoteLifecycleSchema = z.enum([
 export const activityKindSchema = z.enum(["planned", "unplanned"]);
 export const activityPrioritySchema = z.enum(["low", "medium", "high"]);
 export const activityStatusSchema = z.enum([
+  "not_started",
   "pending",
   "in_progress",
+  "on_hold",
   "completed",
   "postponed",
   "blocked",

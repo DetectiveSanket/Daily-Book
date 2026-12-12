@@ -1,3 +1,5 @@
+import type { ToolVaultItemRecord } from "@/types/tool-vault";
+
 export type LearningPriority = "low" | "medium" | "high";
 
 export type LearningStatus =
@@ -147,4 +149,6 @@ export interface LearningWorkspaceSeed {
   domainProgress: DomainProgressStat[];
   streak: LearningStreakStats;
   recentActivity: LearningActivityEvent[];
+  toolVaultItems: ToolVaultItemRecord[];
+  toolVaultStorageMode: "table" | "metadata_fallback" | "demo";
 }

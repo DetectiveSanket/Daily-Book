@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  ArrowUpRight,
   BatteryLow,
   BookOpen,
   CalendarArrowUp,
@@ -43,6 +44,7 @@ import {
 import { DAILY_SLOGANS } from "@/lib/constants/slogans";
 import { cn } from "@/lib/utils";
 import { addDaysToIsoDate } from "@/lib/utils/date";
+import { isActiveDailyTaskStatus } from "@/lib/utils/tasks-hub";
 import type {
   ActivityKind,
   ActivityPriority,
@@ -153,10 +155,7 @@ export function EndOfDayTab({
   );
 
   const pendingActivities = useMemo(
-    () =>
-      activities.filter(
-        (a) => a.status === "pending" || a.status === "in_progress"
-      ),
+    () => activities.filter((a) => isActiveDailyTaskStatus(a.status)),
     [activities]
   );
 
@@ -168,6 +167,11 @@ export function EndOfDayTab({
   const unplannedActivities = useMemo(
     () => activities.filter((a) => a.activityKind === "unplanned"),
     [activities]
+  );
+
+  const activeUnplannedActivities = useMemo(
+    () => unplannedActivities.filter((a) => isActiveDailyTaskStatus(a.status)),
+    [unplannedActivities]
   );
 
   function cycleSlogan() {
@@ -502,9 +506,9 @@ export function EndOfDayTab({
               </div>
             </form>
 
-            {unplannedActivities.length > 0 && (
+            {activeUnplannedActivities.length > 0 && (
               <div className="space-y-2">
-                {unplannedActivities.map((item) => (
+                {activeUnplannedActivities.map((item) => (
                   <ActivityItemRow
                     key={item.id}
                     activity={item}
@@ -520,56 +524,55 @@ export function EndOfDayTab({
             )}
           </div>
 
-          {/* Completed Planned Activities */}
-          {completedActivities.filter((a) => a.activityKind === "planned").length >
-            0 && (
-            <div className="space-y-2 pt-1">
-              <Label className="text-sm font-semibold text-success">
-                Completed Planned Activities (
-                {
-                  completedActivities.filter(
-                    (a) => a.activityKind === "planned"
-                  ).length
-                }
-                )
-              </Label>
-              <div className="space-y-2">
-                {completedActivities
-                  .filter((a) => a.activityKind === "planned")
-                  .map((item) => (
-                    <ActivityItemRow
-                      key={item.id}
-                      activity={item}
-                      pendingLabel="Planned"
-                      onStatusChange={onStatusChange}
-                      onUpdate={onUpdateActivity}
-                      onDelete={onDeleteActivity}
-                      onHistoryClick={onHistoryClick}
-                    />
-                  ))}
-              </div>
-            </div>
-          )}
+          {/* Compact Note Summary of Completed & Postponed Tasks (stored in Tasks Hub) */}
+          {(completedActivities.length > 0 || postponedActivities.length > 0) && (
+            <div className="space-y-3 rounded-xl border border-border/80 bg-muted/25 p-3.5">
+              {completedActivities.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-success">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Completed on this day ({completedActivities.length})
+                    </span>
+                    <Link
+                      href="/tasks?tab=completed"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                    >
+                      Open in Completed Tasks
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {completedActivities.map((item) => (
+                      <Badge
+                        key={item.id}
+                        variant="outline"
+                        className="border-success/35 bg-success/10 py-0.5 text-xs font-normal text-foreground"
+                      >
+                        <CheckCircle2 className="mr-1 h-3 w-3 text-success" />
+                        <span className="max-w-[260px] truncate">
+                          {item.title}
+                        </span>
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
 
-          {/* Postponed Activities */}
-          {postponedActivities.length > 0 && (
-            <div className="space-y-2 pt-1">
-              <Label className="text-sm font-semibold text-warning">
-                Postponed Activities ({postponedActivities.length})
-              </Label>
-              <div className="space-y-2">
-                {postponedActivities.map((item) => (
-                  <ActivityItemRow
-                    key={item.id}
-                    activity={item}
-                    pendingLabel="Planned"
-                    onStatusChange={onStatusChange}
-                    onUpdate={onUpdateActivity}
-                    onDelete={onDeleteActivity}
-                    onHistoryClick={onHistoryClick}
-                  />
-                ))}
-              </div>
+              {postponedActivities.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-xs">
+                  <span className="text-muted-foreground">
+                    {postponedActivities.length} postponed from this day
+                  </span>
+                  <Link
+                    href="/tasks?tab=postponed"
+                    className="inline-flex items-center gap-1 font-medium text-warning hover:underline"
+                  >
+                    View Postponed Tasks
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              )}
             </div>
           )}
         </CardContent>

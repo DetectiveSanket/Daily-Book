@@ -1,5 +1,9 @@
 import type { User } from "@supabase/supabase-js";
 import { PRIVATE_AVATAR_BUCKET } from "@/lib/services/profile.service";
+import {
+  isMissingToolVaultTableError,
+  parseFallbackVaultItems,
+} from "@/lib/services/tool-vault.service";
 import { createClient } from "@/lib/supabase/server";
 import {
   analyzeBackupForRestore,
@@ -122,6 +126,35 @@ export async function generateCompleteBackup(
   for (const table of tables) {
     const { rows, error } = await fetchAllUserRows(supabase, table, user.id);
     if (error) {
+      if (
+        table === "tool_vault_items" &&
+        isMissingToolVaultTableError({ message: error })
+      ) {
+        const fallbackRows = parseFallbackVaultItems(
+          user.user_metadata?.tool_vault_fallback,
+          user.id
+        ).map((item) => ({
+          id: item.id,
+          user_id: user.id,
+          domain_id: item.domainId,
+          category_id: item.categoryId,
+          name: item.name,
+          description: item.description,
+          resource_kind: item.resourceKind,
+          url: item.url,
+          use_cases: item.useCases || null,
+          discovered_from: item.discoveredFrom || null,
+          pricing: item.pricing,
+          tags: item.tags,
+          try_status: item.tryStatus,
+          is_favorite: item.isFavorite,
+          created_at: item.createdAt,
+          updated_at: item.updatedAt,
+        }));
+        data[table] = fallbackRows;
+        counts[table] = fallbackRows.length;
+        continue;
+      }
       incomplete = true;
       warnings.push(`Failed to export ${table}: ${error}`);
       data[table] = [];

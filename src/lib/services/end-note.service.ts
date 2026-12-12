@@ -7,6 +7,10 @@ import {
 } from "@/lib/services/recurrence.service";
 import { createClient } from "@/lib/supabase/server";
 import { addDaysToIsoDate } from "@/lib/utils/date";
+import {
+  parseTaskStatusOverrides,
+  resolveOverriddenStatus,
+} from "@/lib/utils/tasks-hub";
 import type {
   ActivityKind,
   ActivityPriority,
@@ -557,6 +561,7 @@ export async function getEndNoteWorkspaceSeed(
     allActivitiesRes,
     allAttachmentsRes,
     recurrenceRules,
+    authRes,
   ] = await Promise.all([
       supabase
         .from("attachments")
@@ -595,7 +600,12 @@ export async function getEndNoteWorkspaceSeed(
         .eq("owner_record_type", "daily_note")
         .is("archived_at", null),
       listRecurrenceRulesForUser(userId),
+      supabase.auth.getUser(),
     ]);
+
+  const statusOverrides = parseTaskStatusOverrides(
+    authRes.data.user?.user_metadata?.task_status_overrides
+  );
 
   const rawAllActivities = (allActivitiesRes.data ?? []) as DailyActivityRow[];
   const taskIds = Array.from(
@@ -634,7 +644,12 @@ export async function getEndNoteWorkspaceSeed(
       sectionKey: row.section_key,
       scheduledDate: row.scheduled_date,
       priority: row.priority,
-      status: row.status,
+      status: resolveOverriddenStatus(
+        row.status,
+        statusOverrides,
+        row.id,
+        row.task_id
+      ),
       isFocus: row.is_focus,
       sortOrder: row.sort_order,
       completedAt: row.completed_at,
@@ -813,7 +828,7 @@ export async function getEndNoteDetailByDate(
 
   const note = mapNoteRow(data as unknown as DailyNoteRow);
 
-  const [activitiesRes, attachmentsRes] = await Promise.all([
+  const [activitiesRes, attachmentsRes, detailAuthRes] = await Promise.all([
     supabase
       .from("daily_activities")
       .select(
@@ -834,7 +849,12 @@ export async function getEndNoteDetailByDate(
       .eq("owner_record_id", note.id)
       .is("archived_at", null)
       .order("created_at", { ascending: false }),
+    supabase.auth.getUser(),
   ]);
+
+  const statusOverrides = parseTaskStatusOverrides(
+    detailAuthRes.data.user?.user_metadata?.task_status_overrides
+  );
 
   const rawActivities = (activitiesRes.data ?? []) as DailyActivityRow[];
   const taskIds = Array.from(
@@ -873,7 +893,12 @@ export async function getEndNoteDetailByDate(
       sectionKey: row.section_key,
       scheduledDate: row.scheduled_date,
       priority: row.priority,
-      status: row.status,
+      status: resolveOverriddenStatus(
+        row.status,
+        statusOverrides,
+        row.id,
+        row.task_id
+      ),
       isFocus: row.is_focus,
       sortOrder: row.sort_order,
       completedAt: row.completed_at,

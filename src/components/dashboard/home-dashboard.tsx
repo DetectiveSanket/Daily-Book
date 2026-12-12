@@ -7,6 +7,7 @@ import {
   Archive,
   ArrowRight,
   ArrowUpRight,
+  CheckCircle2,
   NotebookPen,
   Plus,
   Search,
@@ -35,6 +36,7 @@ import {
   getActivityDatesSet,
   getTasksForDate,
 } from "@/lib/utils/dashboard-metrics";
+import { isActiveDailyTaskStatus } from "@/lib/utils/tasks-hub";
 import type { CreateTaskInput } from "@/lib/validations/task";
 import type {
   DashboardTask,
@@ -104,20 +106,30 @@ export function HomeDashboard({
     [tasks, selectedDate]
   );
 
+  const activeDateTasks = useMemo(
+    () => dateTasks.filter((t) => isActiveDailyTaskStatus(t.status)),
+    [dateTasks]
+  );
+
+  const completedDateCount = useMemo(
+    () => dateTasks.filter((t) => t.status === "completed").length,
+    [dateTasks]
+  );
+
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const cat of seed.categories) {
       counts[cat.name] = 0;
     }
-    for (const task of dateTasks) {
+    for (const task of activeDateTasks) {
       counts[task.category] = (counts[task.category] ?? 0) + 1;
     }
     return counts;
-  }, [dateTasks, seed.categories]);
+  }, [activeDateTasks, seed.categories]);
 
   const filteredTasks = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return dateTasks.filter((task) => {
+    return activeDateTasks.filter((task) => {
       const matchesCategory =
         selectedCategory === "all" || task.category === selectedCategory;
       const matchesQuery =
@@ -126,7 +138,7 @@ export function HomeDashboard({
         (task.description?.toLowerCase().includes(query) ?? false);
       return matchesCategory && matchesQuery;
     });
-  }, [dateTasks, searchQuery, selectedCategory]);
+  }, [activeDateTasks, searchQuery, selectedCategory]);
 
   const selectedNote = useMemo(
     () => seed.dailyNotes.find((note) => note.date === selectedDate),
@@ -215,6 +227,7 @@ export function HomeDashboard({
   function handleToggleComplete(taskId: string) {
     const target = tasks.find((t) => t.id === taskId);
     if (!target) return;
+    const prevStatus = target.status;
     const nextStatus: DashboardTaskStatus =
       target.status === "completed" ? "pending" : "completed";
 
@@ -235,6 +248,15 @@ export function HomeDashboard({
       void updateDailyActivityAction({
         activityId: taskId,
         status: nextStatus,
+      });
+    }
+
+    if (nextStatus === "completed") {
+      toast.success("Task completed · Moved to Completed Tasks", {
+        action: {
+          label: "Undo",
+          onClick: () => handleStatusChange(taskId, prevStatus),
+        },
       });
     }
   }
@@ -258,6 +280,16 @@ export function HomeDashboard({
         activityId: taskId,
         status,
       });
+    }
+
+    if (status === "completed") {
+      toast.success("Task completed · Moved to Completed Tasks");
+    } else if (status === "on_hold") {
+      toast.info("Task placed On Hold · Moved to Tasks Hub");
+    } else if (status === "postponed") {
+      toast.info("Task moved to Postponed Tasks");
+    } else if (status === "cancelled") {
+      toast.info("Task moved to Cancelled Tasks");
     }
   }
 
@@ -418,11 +450,17 @@ export function HomeDashboard({
             <CardContent className="space-y-3">
               {filteredTasks.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-border p-6 text-center">
-                  <p className="text-sm font-medium">No matching tasks</p>
+                  <p className="text-sm font-medium">
+                    {activeDateTasks.length === 0 && completedDateCount > 0
+                      ? "All tasks for this date are completed!"
+                      : "No active matching tasks"}
+                  </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {dateTasks.length === 0
-                      ? "No tasks scheduled for this date yet."
-                      : "Try clearing your search or category filter."}
+                    {activeDateTasks.length === 0 && completedDateCount > 0
+                      ? `${completedDateCount} completed ${completedDateCount === 1 ? "task is" : "tasks are"} stored in your Completed Tasks list.`
+                      : dateTasks.length === 0
+                        ? "No tasks scheduled for this date yet."
+                        : "Try clearing your search or category filter."}
                   </p>
                 </div>
               ) : (
@@ -431,7 +469,7 @@ export function HomeDashboard({
                     <div
                       key={task.id}
                       className={
-                        highlightTaskId === task.id
+                        highlightTaskId && highlightTaskId === task.id
                           ? "rounded-xl ring-2 ring-primary ring-offset-2 ring-offset-background"
                           : undefined
                       }
@@ -446,10 +484,22 @@ export function HomeDashboard({
                 </div>
               )}
 
-              <div className="flex items-center justify-between pt-2 text-xs text-muted-foreground">
-                <span>
-                  Showing {filteredTasks.length} of {dateTasks.length} tasks
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs text-muted-foreground">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span>
+                    Showing {filteredTasks.length} active{" "}
+                    {filteredTasks.length === 1 ? "task" : "tasks"}
+                  </span>
+                  {completedDateCount > 0 && (
+                    <Link
+                      href="/tasks?tab=completed"
+                      className="inline-flex items-center gap-1 font-medium text-success hover:underline"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      {completedDateCount} completed &middot; View all
+                    </Link>
+                  )}
+                </div>
                 <Link
                   href={`/end-note?date=${selectedDate}&tab=plan`}
                   className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
