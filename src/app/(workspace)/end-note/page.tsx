@@ -6,7 +6,7 @@ import { EndNoteShell } from "@/components/end-note/end-note-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAuthenticatedUser } from "@/lib/services/auth.service";
 import { getEndNoteWorkspaceSeed } from "@/lib/services/end-note.service";
-import { resolveUserProfileSummary } from "@/lib/services/profile.service";
+import { resolveUserProfileContext } from "@/lib/services/profile.service";
 import { getLocalDateInTimezone, isValidIsoDate } from "@/lib/utils/date";
 
 export const metadata: Metadata = {
@@ -20,8 +20,10 @@ async function EndNoteContent({
 }) {
   await connection();
   const user = await requireAuthenticatedUser("/login");
-  const profile = await resolveUserProfileSummary(user);
-  const params = await searchParams;
+  const [profile, params] = await Promise.all([
+    resolveUserProfileContext(user),
+    searchParams,
+  ]);
   if (params.tab === "tasks") {
     redirect("/tasks");
   }

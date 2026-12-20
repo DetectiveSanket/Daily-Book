@@ -14,6 +14,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
+import dynamic from "next/dynamic";
+import type { RoutableTaskTarget } from "@/components/shared/task-route-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -28,6 +30,7 @@ import {
   createDashboardTaskAction,
   updateDailyActivityAction,
 } from "@/lib/actions/end-note";
+import type { RouteTaskOutcome } from "@/lib/actions/tasks";
 import { getDayRatingOption } from "@/lib/constants/day-rating";
 import { getSloganForDay } from "@/lib/constants/slogans";
 import {
@@ -48,7 +51,18 @@ import { CompletionRing } from "./completion-ring";
 import { RightInfoPanel } from "./right-info-panel";
 import { StatsGrid } from "./stats-grid";
 import { TaskCard } from "./task-card";
-import { TaskCreateDialog } from "./task-create-dialog";
+
+const TaskCreateDialog = dynamic(
+  () => import("./task-create-dialog").then((mod) => mod.TaskCreateDialog),
+  { ssr: false }
+);
+const TaskRouteDialog = dynamic(
+  () =>
+    import("@/components/shared/task-route-dialog").then(
+      (mod) => mod.TaskRouteDialog
+    ),
+  { ssr: false }
+);
 
 export function HomeDashboard({
   seed,
@@ -62,11 +76,19 @@ export function HomeDashboard({
   highlightTaskId?: string | null;
 }) {
   const [tasks, setTasks] = useState<DashboardTask[]>(seed.tasks);
+  const [prevSeedTasks, setPrevSeedTasks] = useState<DashboardTask[]>(
+    seed.tasks
+  );
+  if (prevSeedTasks !== seed.tasks) {
+    setPrevSeedTasks(seed.tasks);
+    setTasks(seed.tasks);
+  }
   const [selectedDate, setSelectedDate] = useState<string>(seed.initialDate);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [weekOffset, setWeekOffset] = useState<0 | -1>(0);
   const [isCreateOpen, setIsCreateOpen] = useState<boolean>(false);
+  const [routeTarget, setRouteTarget] = useState<DashboardTask | null>(null);
 
   // Quick inline task bar state
   const [quickTitle, setQuickTitle] = useState<string>("");
@@ -293,6 +315,46 @@ export function HomeDashboard({
     }
   }
 
+  function handleTaskRouted(
+    outcome: RouteTaskOutcome,
+    routedTask: RoutableTaskTarget
+  ) {
+    if (outcome.removedFromTasks) {
+      setTasks((prev) => prev.filter((t) => t.id !== routedTask.id));
+    } else if (outcome.destination === "park_status" && outcome.newStatus) {
+      const nextStatus = outcome.newStatus as DashboardTaskStatus;
+      setTasks((prev) =>
+        prev.map((t) =>
+          t.id === routedTask.id
+            ? { ...t, status: nextStatus, completedAt: undefined }
+            : t
+        )
+      );
+    } else if (
+      (outcome.destination === "tomorrows_focus" ||
+        outcome.destination === "reschedule") &&
+      outcome.targetDate
+    ) {
+      const nextDate = outcome.targetDate;
+      setTasks((prev) =>
+        prev.map((t) => {
+          if (t.id !== routedTask.id) return t;
+          if (nextDate === t.scheduledDate) {
+            return {
+              ...t,
+              category:
+                outcome.destination === "tomorrows_focus"
+                  ? "Deep Work"
+                  : t.category,
+            };
+          }
+          return { ...t, status: "postponed", completedAt: undefined };
+        })
+      );
+    }
+    setRouteTarget(null);
+  }
+
   return (
     <div className="space-y-6">
       {/* Welcome Row */}
@@ -478,6 +540,11 @@ export function HomeDashboard({
                         task={task}
                         onToggleComplete={handleToggleComplete}
                         onStatusChange={handleStatusChange}
+                        onMoveClick={
+                          seed.persistenceReady && UUID_RE.test(task.id)
+                            ? setRouteTarget
+                            : undefined
+                        }
                       />
                     </div>
                   ))}
@@ -659,13 +726,37 @@ export function HomeDashboard({
       </div>
 
       {/* Task Creation Modal */}
-      <TaskCreateDialog
-        open={isCreateOpen}
-        defaultDate={selectedDate}
-        categories={seed.categories}
-        onOpenChange={setIsCreateOpen}
-        onCreateTask={addTask}
-      />
+      {isCreateOpen && (
+        <TaskCreateDialog
+          open={isCreateOpen}
+          defaultDate={selectedDate}
+          categories={seed.categories}
+          onOpenChange={setIsCreateOpen}
+          onCreateTask={addTask}
+        />
+      )}
+
+      {/* Task Route / Postpone Modal */}
+      {routeTarget && (
+        <TaskRouteDialog
+          key={`home-route-${routeTarget.id}`}
+          task={{
+            id: routeTarget.id,
+            activityId: routeTarget.id,
+            title: routeTarget.title,
+            notes: routeTarget.description,
+            priority: routeTarget.priority,
+            scheduledDate: routeTarget.scheduledDate,
+          }}
+          todayDate={seed.initialDate}
+          domains={seed.domains ?? []}
+          open={Boolean(routeTarget)}
+          onOpenChange={(open) => {
+            if (!open) setRouteTarget(null);
+          }}
+          onRouted={handleTaskRouted}
+        />
+      )}
     </div>
   );
 }

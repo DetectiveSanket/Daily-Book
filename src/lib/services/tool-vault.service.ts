@@ -1,4 +1,5 @@
 import { isSupabaseConfigured } from "@/lib/env";
+import { getCurrentUser } from "@/lib/services/auth.service";
 import { createClient } from "@/lib/supabase/server";
 import type {
   ToolVaultItemRecord,
@@ -153,9 +154,7 @@ export async function getToolVaultSeedForUser(userId: string): Promise<{
 
   if (error) {
     if (isMissingToolVaultTableError(error)) {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      const user = await getCurrentUser();
       const fallbackItems = parseFallbackVaultItems(
         user?.user_metadata?.tool_vault_fallback,
         userId
@@ -173,9 +172,7 @@ export async function getToolVaultSeedForUser(userId: string): Promise<{
   let items = ((data ?? []) as ToolVaultRow[]).map(mapToolVaultRow);
 
   // One-time auto-promotion if items were captured before migration 000014 was applied
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
   const pendingFallback = parseFallbackVaultItems(
     user?.user_metadata?.tool_vault_fallback,
     userId

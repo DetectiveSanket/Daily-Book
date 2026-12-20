@@ -9,7 +9,7 @@ import {
   mapLearningItemRow,
   mapReferenceRow,
 } from "@/lib/services/learning.service";
-import { resolveUserProfileSummary } from "@/lib/services/profile.service";
+import { resolveUserProfileContext } from "@/lib/services/profile.service";
 import { createClient } from "@/lib/supabase/server";
 import { getLocalDateInTimezone } from "@/lib/utils/date";
 import {
@@ -438,7 +438,7 @@ export async function createLearningItemAction(
   }
 
   const d = parsed.data;
-  const profile = await resolveUserProfileSummary(user);
+  const profile = await resolveUserProfileContext(user);
   const todayDate = getLocalDateInTimezone(profile.timezone);
   const supabase = await createClient();
 
@@ -528,7 +528,7 @@ export async function updateLearningItemAction(
     }
 
     if (d.status === "in_progress" && d.startDate === undefined) {
-      const profile = await resolveUserProfileSummary(user);
+      const profile = await resolveUserProfileContext(user);
       const { data: existing } = await supabase
         .from("learning_items")
         .select("*")

@@ -131,26 +131,46 @@ export async function generateRecurringOccurrencesForUser(params: {
   todayDate: string;
   targetDate: string;
   timezone: string;
+  prefetchedRules?: RecurrenceRuleRecord[];
+  knownNoteIdsByDate?: ReadonlyMap<string, string>;
 }): Promise<{ generatedCount: number }> {
-  const { userId, todayDate, targetDate, timezone } = params;
+  const {
+    userId,
+    todayDate,
+    targetDate,
+    timezone,
+    prefetchedRules,
+    knownNoteIdsByDate,
+  } = params;
   if (!isSupabaseConfigured()) return { generatedCount: 0 };
 
-  const supabase = await createClient();
   const horizonEnd = targetDate > todayDate ? targetDate : todayDate;
 
-  const { data: rulesData, error: rulesErr } = await supabase
-    .from("recurrence_rules")
-    .select(RULE_SELECT_COLUMNS)
-    .eq("user_id", userId)
-    .eq("is_active", true)
-    .is("archived_at", null)
-    .lte("start_date", horizonEnd);
+  let rules: RecurrenceRuleRecord[];
+  if (prefetchedRules) {
+    rules = prefetchedRules.filter(
+      (r) => r.isActive && r.startDate <= horizonEnd
+    );
+  } else {
+    const supabase = await createClient();
+    const { data: rulesData, error: rulesErr } = await supabase
+      .from("recurrence_rules")
+      .select(RULE_SELECT_COLUMNS)
+      .eq("user_id", userId)
+      .eq("is_active", true)
+      .is("archived_at", null)
+      .lte("start_date", horizonEnd);
 
-  if (rulesErr || !rulesData || rulesData.length === 0) {
+    if (rulesErr || !rulesData || rulesData.length === 0) {
+      return { generatedCount: 0 };
+    }
+    rules = (rulesData as RecurrenceRuleRow[]).map(mapRecurrenceRuleRow);
+  }
+
+  if (rules.length === 0) {
     return { generatedCount: 0 };
   }
 
-  const rules = (rulesData as RecurrenceRuleRow[]).map(mapRecurrenceRuleRow);
   const planByRule = new Map<
     string,
     { rule: RecurrenceRuleRecord; dates: string[] }
@@ -170,6 +190,8 @@ export async function generateRecurringOccurrencesForUser(params: {
     return { generatedCount: 0 };
   }
 
+  const supabase = await createClient();
+
   // Query all existing rows with these occurrence keys (including completed/archived)
   // so completed or previously generated occurrences are never regenerated.
   const existingKeys = new Set<string>();
@@ -187,7 +209,7 @@ export async function generateRecurringOccurrencesForUser(params: {
     }
   }
 
-  const noteCache = new Map<string, string>();
+  const noteCache = new Map<string, string>(knownNoteIdsByDate);
   let generatedCount = 0;
 
   for (const { rule, dates } of planByRule.values()) {

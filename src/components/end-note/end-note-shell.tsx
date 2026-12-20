@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
@@ -21,6 +22,7 @@ import {
   Sun,
 } from "lucide-react";
 import { toast } from "sonner";
+import type { RoutableTaskTarget } from "@/components/shared/task-route-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -42,6 +44,7 @@ import {
   toggleRecurrenceRuleAction,
   updateRecurrenceRuleAction,
 } from "@/lib/actions/recurrence";
+import type { RouteTaskOutcome } from "@/lib/actions/tasks";
 import { addDaysToIsoDate } from "@/lib/utils/date";
 import type {
   ActivityKind,
@@ -53,16 +56,42 @@ import type {
   EndNoteWorkspaceSeed,
   RecurrenceRuleRecord,
 } from "@/types/end-note";
-import { AllEndNotesTab } from "./all-end-notes-tab";
-import { EndOfDayTab, type NoteDraftState } from "./end-of-day-tab";
-import { PostponeDialog } from "./postpone-dialog";
-import {
-  RecurrenceRuleDialog,
-  type RecurrenceRuleFormSubmit,
-} from "./recurrence-rule-dialog";
-import { RecurringTasksTab } from "./recurring-tasks-tab";
-import { TaskHistoryDialog } from "./task-history-dialog";
+import type { NoteDraftState } from "./end-of-day-tab";
+import type { RecurrenceRuleFormSubmit } from "./recurrence-rule-dialog";
 import { TodaysPlanTab } from "./todays-plan-tab";
+
+const endNoteTabFallback = () => (
+  <div className="h-72 w-full animate-pulse rounded-xl bg-muted/40" />
+);
+
+const EndOfDayTab = dynamic(
+  () => import("./end-of-day-tab").then((mod) => mod.EndOfDayTab),
+  { loading: endNoteTabFallback }
+);
+const AllEndNotesTab = dynamic(
+  () => import("./all-end-notes-tab").then((mod) => mod.AllEndNotesTab),
+  { loading: endNoteTabFallback }
+);
+const RecurringTasksTab = dynamic(
+  () => import("./recurring-tasks-tab").then((mod) => mod.RecurringTasksTab),
+  { loading: endNoteTabFallback }
+);
+const TaskRouteDialog = dynamic(
+  () =>
+    import("@/components/shared/task-route-dialog").then(
+      (mod) => mod.TaskRouteDialog
+    ),
+  { ssr: false }
+);
+const TaskHistoryDialog = dynamic(
+  () => import("./task-history-dialog").then((mod) => mod.TaskHistoryDialog),
+  { ssr: false }
+);
+const RecurrenceRuleDialog = dynamic(
+  () =>
+    import("./recurrence-rule-dialog").then((mod) => mod.RecurrenceRuleDialog),
+  { ssr: false }
+);
 
 type EndNoteTab = "plan" | "eod" | "all" | "recurring";
 type SaveStatus = "saved" | "dirty" | "saving" | "error";
@@ -516,16 +545,16 @@ export function EndNoteShell({
     }
   }
 
-  async function handleConfirmPostpone(
-    activityId: string,
-    targetDate: string,
-    reason: string
+  async function handleQuickPostponeTomorrow(
+    activity: DailyActivityRecord,
+    pinAsFocus = false
   ) {
+    const tomorrow = addDaysToIsoDate(activity.scheduledDate, 1);
     setIsMutating(true);
     const res = await postponeActivityAction({
-      activityId,
-      targetDate,
-      reason: reason || undefined,
+      activityId: activity.id,
+      targetDate: tomorrow,
+      pinAsFocus,
     });
     setIsMutating(false);
 
@@ -536,19 +565,51 @@ export function EndNoteShell({
 
     setActivities((prev) =>
       prev.map((a) =>
-        a.id === activityId ? { ...a, status: "postponed", completedAt: null } : a
+        a.id === activity.id ? { ...a, status: "postponed", completedAt: null } : a
       )
     );
-    setPostponeTarget(null);
     router.refresh();
     toast.success(
-      `Moved to ${format(parseISO(targetDate), "MMM d, yyyy")} with history preserved`
+      pinAsFocus
+        ? `Pinned to Tomorrow's Focus (${format(parseISO(tomorrow), "MMM d")})`
+        : `Moved to ${format(parseISO(tomorrow), "MMM d, yyyy")} with history preserved`
     );
   }
 
-  async function handleQuickPostponeTomorrow(activity: DailyActivityRecord) {
-    const tomorrow = addDaysToIsoDate(activity.scheduledDate, 1);
-    await handleConfirmPostpone(activity.id, tomorrow, "");
+  function handleActivityRouted(
+    outcome: RouteTaskOutcome,
+    routedTask: RoutableTaskTarget
+  ) {
+    if (outcome.removedFromTasks) {
+      setActivities((prev) => prev.filter((a) => a.id !== routedTask.id));
+    } else if (outcome.destination === "park_status" && outcome.newStatus) {
+      const nextStatus = outcome.newStatus;
+      setActivities((prev) =>
+        prev.map((a) =>
+          a.id === routedTask.id
+            ? { ...a, status: nextStatus, completedAt: null }
+            : a
+        )
+      );
+    } else if (
+      outcome.destination === "tomorrows_focus" ||
+      outcome.destination === "reschedule"
+    ) {
+      setActivities((prev) =>
+        prev.map((a) => {
+          if (a.id !== routedTask.id) return a;
+          if (outcome.targetDate === a.scheduledDate) {
+            return {
+              ...a,
+              isFocus:
+                outcome.destination === "tomorrows_focus" ? true : a.isFocus,
+            };
+          }
+          return { ...a, status: "postponed", completedAt: null };
+        })
+      );
+    }
+    setPostponeTarget(null);
   }
 
   async function handleUploadAttachment(file: File) {
@@ -962,38 +1023,58 @@ export function EndNoteShell({
         </TabsContent>
       </Tabs>
 
-      <PostponeDialog
-        key={postponeTarget ? `postpone-${postponeTarget.id}` : "postpone-none"}
-        activity={postponeTarget}
-        open={Boolean(postponeTarget)}
-        isSubmitting={isMutating}
-        onOpenChange={(open) => {
-          if (!open) setPostponeTarget(null);
-        }}
-        onConfirm={handleConfirmPostpone}
-      />
+      {postponeTarget && (
+        <TaskRouteDialog
+          key={`route-${postponeTarget.id}`}
+          task={{
+            id: postponeTarget.id,
+            activityId: postponeTarget.id,
+            taskId: postponeTarget.taskId,
+            title: postponeTarget.title,
+            notes: postponeTarget.notes,
+            priority: postponeTarget.priority,
+            scheduledDate: postponeTarget.scheduledDate,
+            postponementCount: postponeTarget.postponementCount,
+          }}
+          todayDate={seed.todayDate}
+          domains={seed.domains ?? []}
+          open={Boolean(postponeTarget)}
+          onOpenChange={(open) => {
+            if (!open) setPostponeTarget(null);
+          }}
+          onRouted={handleActivityRouted}
+        />
+      )}
 
-      <TaskHistoryDialog
-        key={historyTarget ? `history-${historyTarget.id}` : "history-none"}
-        activity={historyTarget}
-        open={Boolean(historyTarget)}
-        onOpenChange={(open) => {
-          if (!open) setHistoryTarget(null);
-        }}
-      />
+      {historyTarget && (
+        <TaskHistoryDialog
+          key={`history-${historyTarget.id}`}
+          activity={historyTarget}
+          open={Boolean(historyTarget)}
+          onOpenChange={(open) => {
+            if (!open) setHistoryTarget(null);
+          }}
+        />
+      )}
 
-      <RecurrenceRuleDialog
-        key={editingRule ? `rec-edit-${editingRule.id}` : `rec-new-${recurrenceDialogOpen}`}
-        rule={editingRule}
-        defaultStartDate={seed.selectedDate}
-        open={recurrenceDialogOpen}
-        isSubmitting={isMutating}
-        onOpenChange={(open) => {
-          setRecurrenceDialogOpen(open);
-          if (!open) setEditingRule(null);
-        }}
-        onSubmit={handleSubmitRecurrenceRule}
-      />
+      {(recurrenceDialogOpen || Boolean(editingRule)) && (
+        <RecurrenceRuleDialog
+          key={
+            editingRule
+              ? `rec-edit-${editingRule.id}`
+              : `rec-new-${recurrenceDialogOpen}`
+          }
+          rule={editingRule}
+          defaultStartDate={seed.selectedDate}
+          open={recurrenceDialogOpen}
+          isSubmitting={isMutating}
+          onOpenChange={(open) => {
+            setRecurrenceDialogOpen(open);
+            if (!open) setEditingRule(null);
+          }}
+          onSubmit={handleSubmitRecurrenceRule}
+        />
+      )}
     </div>
   );
 }

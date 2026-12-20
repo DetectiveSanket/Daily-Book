@@ -44,6 +44,16 @@ function revalidateTaskViews() {
   revalidatePath("/end-note");
   revalidatePath("/tomorrows-focus");
   revalidatePath("/learning");
+  revalidatePath("/milestones");
+  revalidatePath("/inbox");
+}
+
+function isMissingColumnError(message: string): boolean {
+  const lower = message.toLowerCase();
+  return (
+    lower.includes("schema cache") ||
+    (lower.includes("column") && lower.includes("does not exist"))
+  );
 }
 
 function isStatusCheckConstraintError(error: {
@@ -304,6 +314,7 @@ export async function postponeUnifiedTaskAction(input: {
   taskId?: string | null;
   targetDate: string;
   reason?: string;
+  pinAsFocus?: boolean;
 }): Promise<TasksActionResult<{ targetDate: string }>> {
   const user = await requireAuthenticatedUser("/login");
 
@@ -312,6 +323,7 @@ export async function postponeUnifiedTaskAction(input: {
       activityId: input.activityId,
       targetDate: input.targetDate,
       reason: input.reason,
+      pinAsFocus: input.pinAsFocus,
     });
     revalidateTaskViews();
     return res;
@@ -335,10 +347,10 @@ export async function postponeUnifiedTaskAction(input: {
   }
 
   const fromDate = existing.current_scheduled_date as string;
-  if (input.targetDate <= fromDate) {
+  if (input.targetDate === fromDate) {
     return {
       success: false,
-      error: "Target date must be after the current scheduled date.",
+      error: "Please pick a different date than the current scheduled date.",
     };
   }
 
@@ -371,4 +383,329 @@ export async function postponeUnifiedTaskAction(input: {
 
   revalidateTaskViews();
   return { success: true, data: { targetDate: input.targetDate } };
+}
+
+export type TaskRouteDestination =
+  | "tomorrows_focus"
+  | "reschedule"
+  | "learning"
+  | "milestone"
+  | "inbox"
+  | "park_status";
+
+export interface RouteTaskInput {
+  destination: TaskRouteDestination;
+  activityId?: string | null;
+  taskId?: string | null;
+  title: string;
+  notes?: string;
+  priority: ActivityPriority;
+  targetDate?: string;
+  reason?: string;
+  pinAsFocus?: boolean;
+  domainId?: string | null;
+  learningStatus?: "pending" | "in_progress" | "on_hold";
+  parkStatus?: "on_hold" | "not_started" | "blocked" | "cancelled";
+}
+
+export interface RouteTaskOutcome {
+  destination: TaskRouteDestination;
+  removedFromTasks: boolean;
+  targetDate?: string;
+  newStatus?: ActivityStatus;
+  createdRecordId?: string;
+  href?: string;
+}
+
+async function archiveSourceTaskRecords(params: {
+  userId: string;
+  activityId?: string | null;
+  taskId?: string | null;
+  reason: string;
+}) {
+  const { userId, activityId, taskId, reason } = params;
+  const supabase = await createClient();
+  const nowIso = new Date().toISOString();
+  let resolvedTaskId = taskId ?? null;
+
+  if (activityId) {
+    const { data: actRow } = await supabase
+      .from("daily_activities")
+      .select("id, task_id, status")
+      .eq("id", activityId)
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (!resolvedTaskId && actRow?.task_id) {
+      resolvedTaskId = actRow.task_id as string;
+    }
+
+    await supabase
+      .from("daily_activities")
+      .update({ archived_at: nowIso })
+      .eq("id", activityId)
+      .eq("user_id", userId);
+  }
+
+  if (resolvedTaskId) {
+    await supabase
+      .from("daily_activities")
+      .update({ archived_at: nowIso })
+      .eq("task_id", resolvedTaskId)
+      .eq("user_id", userId)
+      .is("archived_at", null);
+
+    await supabase
+      .from("tasks")
+      .update({ archived_at: nowIso })
+      .eq("id", resolvedTaskId)
+      .eq("user_id", userId);
+
+    await supabase.from("task_history").insert({
+      user_id: userId,
+      task_id: resolvedTaskId,
+      daily_activity_id: activityId ?? null,
+      event_type: "archived",
+      reason,
+    });
+  }
+}
+
+export async function routeTaskToDestinationAction(
+  input: RouteTaskInput
+): Promise<TasksActionResult<RouteTaskOutcome>> {
+  const user = await requireAuthenticatedUser("/login");
+  const title = input.title.trim();
+  if (!title) {
+    return { success: false, error: "Task title is required." };
+  }
+
+  if (input.destination === "tomorrows_focus") {
+    if (!input.targetDate) {
+      return { success: false, error: "Tomorrow date is required." };
+    }
+    const res = await postponeUnifiedTaskAction({
+      activityId: input.activityId,
+      taskId: input.taskId,
+      targetDate: input.targetDate,
+      reason: input.reason || "Moved to Tomorrow's Focus",
+      pinAsFocus: true,
+    });
+    if (!res.success) {
+      return { success: false, error: res.error };
+    }
+    return {
+      success: true,
+      data: {
+        destination: "tomorrows_focus",
+        removedFromTasks: false,
+        targetDate: input.targetDate,
+        href: `/tomorrows-focus?date=${input.targetDate}`,
+      },
+    };
+  }
+
+  if (input.destination === "reschedule") {
+    if (!input.targetDate) {
+      return { success: false, error: "Please select a target date." };
+    }
+    const res = await postponeUnifiedTaskAction({
+      activityId: input.activityId,
+      taskId: input.taskId,
+      targetDate: input.targetDate,
+      reason: input.reason,
+      pinAsFocus: Boolean(input.pinAsFocus),
+    });
+    if (!res.success) {
+      return { success: false, error: res.error };
+    }
+    return {
+      success: true,
+      data: {
+        destination: "reschedule",
+        removedFromTasks: false,
+        targetDate: input.targetDate,
+      },
+    };
+  }
+
+  if (input.destination === "park_status") {
+    const nextStatus: ActivityStatus = input.parkStatus ?? "on_hold";
+    const res = await updateUnifiedTaskAction({
+      activityId: input.activityId,
+      taskId: input.taskId,
+      status: nextStatus,
+    });
+    if (!res.success) {
+      return { success: false, error: res.error };
+    }
+    return {
+      success: true,
+      data: {
+        destination: "park_status",
+        removedFromTasks: false,
+        newStatus: nextStatus,
+      },
+    };
+  }
+
+  const supabase = await createClient();
+
+  if (input.destination === "learning") {
+    const payload: Record<string, unknown> = {
+      user_id: user.id,
+      domain_id: input.domainId || null,
+      title,
+      description: input.notes?.trim() || null,
+      priority: input.priority,
+      status: input.learningStatus ?? "in_progress",
+      target_date: input.targetDate || null,
+    };
+
+    const { data, error } = await supabase
+      .from("learning_items")
+      .insert(payload)
+      .select("id")
+      .single();
+
+    if (error || !data) {
+      return {
+        success: false,
+        error: error?.message ?? "Unable to move task to Learning.",
+      };
+    }
+
+    await archiveSourceTaskRecords({
+      userId: user.id,
+      activityId: input.activityId,
+      taskId: input.taskId,
+      reason: "Converted into Learning Topic",
+    });
+
+    revalidateTaskViews();
+    return {
+      success: true,
+      data: {
+        destination: "learning",
+        removedFromTasks: true,
+        createdRecordId: data.id as string,
+        href: `/learning?item=${data.id as string}`,
+      },
+    };
+  }
+
+  if (input.destination === "milestone") {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const targetDate =
+      input.targetDate && input.targetDate >= todayStr
+        ? input.targetDate
+        : null;
+
+    const payload: Record<string, unknown> = {
+      user_id: user.id,
+      domain_id: input.domainId || null,
+      title,
+      description: input.notes?.trim() || null,
+      priority: input.priority,
+      status: "in_progress",
+      start_date: todayStr,
+      target_date: targetDate,
+    };
+
+    let { data, error } = await supabase
+      .from("milestones")
+      .insert(payload)
+      .select("id")
+      .single();
+
+    if (error && isMissingColumnError(error.message)) {
+      const fallbackPayload = { ...payload };
+      delete fallbackPayload.domain_id;
+      const retry = await supabase
+        .from("milestones")
+        .insert(fallbackPayload)
+        .select("id")
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+
+    if (error || !data) {
+      return {
+        success: false,
+        error: error?.message ?? "Unable to move task to Milestones.",
+      };
+    }
+
+    await archiveSourceTaskRecords({
+      userId: user.id,
+      activityId: input.activityId,
+      taskId: input.taskId,
+      reason: "Converted into Personal Milestone",
+    });
+
+    revalidateTaskViews();
+    return {
+      success: true,
+      data: {
+        destination: "milestone",
+        removedFromTasks: true,
+        createdRecordId: data.id as string,
+        href: "/milestones",
+      },
+    };
+  }
+
+  // destination === "inbox"
+  const inboxPayload: Record<string, unknown> = {
+    user_id: user.id,
+    title,
+    content: input.notes?.trim() || null,
+    suggested_type: "task",
+    status: "new",
+    priority: input.priority,
+  };
+
+  let { data: inboxData, error: inboxErr } = await supabase
+    .from("inbox_items")
+    .insert(inboxPayload)
+    .select("id")
+    .single();
+
+  if (inboxErr && isMissingColumnError(inboxErr.message)) {
+    const fallbackInbox = { ...inboxPayload };
+    delete fallbackInbox.priority;
+    const retry = await supabase
+      .from("inbox_items")
+      .insert(fallbackInbox)
+      .select("id")
+      .single();
+    inboxData = retry.data;
+    inboxErr = retry.error;
+  }
+
+  if (inboxErr || !inboxData) {
+    return {
+      success: false,
+      error: inboxErr?.message ?? "Unable to move task to Inbox.",
+    };
+  }
+
+  await archiveSourceTaskRecords({
+    userId: user.id,
+    activityId: input.activityId,
+    taskId: input.taskId,
+    reason: "Moved back to Inbox backlog",
+  });
+
+  revalidateTaskViews();
+  return {
+    success: true,
+    data: {
+      destination: "inbox",
+      removedFromTasks: true,
+      createdRecordId: inboxData.id as string,
+      href: "/inbox",
+    },
+  };
 }

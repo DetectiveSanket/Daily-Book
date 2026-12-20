@@ -20,9 +20,16 @@ import { PasswordInput } from "@/components/shared/password-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { loginAction } from "@/lib/actions/auth";
+import { sanitizeInternalRedirectPath } from "@/lib/utils/notifications-client";
 import { loginSchema, type LoginInput } from "@/lib/validations/auth";
 
-export function LoginForm({ callbackError }: { callbackError?: string }) {
+export function LoginForm({
+  callbackError,
+  nextPath,
+}: {
+  callbackError?: string;
+  nextPath?: string;
+}) {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(
     callbackError ?? null
@@ -50,7 +57,11 @@ export function LoginForm({ callbackError }: { callbackError?: string }) {
     }
 
     toast.success("Welcome back!");
-    router.push(result.redirectTo ?? "/home");
+    const destination = sanitizeInternalRedirectPath(
+      nextPath,
+      result.redirectTo ?? "/home"
+    );
+    router.push(destination);
     router.refresh();
   }
 

@@ -10,8 +10,9 @@ import {
   getTaskHistoryForActivity,
   PRIVATE_END_NOTE_BUCKET,
 } from "@/lib/services/end-note.service";
-import { resolveUserProfileSummary } from "@/lib/services/profile.service";
+import { resolveUserProfileContext } from "@/lib/services/profile.service";
 import { createClient } from "@/lib/supabase/server";
+import { invalidateCachedStorageUrl } from "@/lib/supabase/storage-urls";
 import { parseTaskStatusOverrides } from "@/lib/utils/tasks-hub";
 import {
   createDailyActivitySchema,
@@ -520,13 +521,14 @@ export async function postponeActivityAction(
     };
   }
 
-  const profile = await resolveUserProfileSummary(user);
+  const profile = await resolveUserProfileContext(user);
   const res = await carryForwardActivityToDate({
     userId: user.id,
     activityId: parsed.data.activityId,
     targetDate: parsed.data.targetDate,
     timezone: profile.timezone,
     reason: parsed.data.reason,
+    pinAsFocus: parsed.data.pinAsFocus,
   });
 
   if (!res.success || !res.targetDate) {
@@ -665,9 +667,12 @@ export async function deleteDailyNoteAttachmentAction(
     return { success: false, error: "Attachment not found." };
   }
 
-  await supabase.storage
-    .from((att.storage_bucket as string) || PRIVATE_END_NOTE_BUCKET)
-    .remove([att.storage_path as string]);
+  const targetBucket =
+    (att.storage_bucket as string) || PRIVATE_END_NOTE_BUCKET;
+  const targetPath = att.storage_path as string;
+
+  await supabase.storage.from(targetBucket).remove([targetPath]);
+  invalidateCachedStorageUrl(targetBucket, targetPath, user.id);
 
   const { error: delErr } = await supabase
     .from("attachments")
@@ -691,7 +696,7 @@ export async function createDashboardTaskAction(input: {
   isFocus?: boolean;
 }): Promise<EndNoteActionResult<DailyActivityRecord>> {
   const user = await requireAuthenticatedUser("/login");
-  const profile = await resolveUserProfileSummary(user);
+  const profile = await resolveUserProfileContext(user);
   const { note, persistenceReady } = await ensureDailyNoteForDate(
     user.id,
     input.scheduledDate,

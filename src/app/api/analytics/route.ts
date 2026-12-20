@@ -1,19 +1,20 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getAnalyticsDashboardSeed } from "@/lib/services/analytics.service";
 import { getCurrentUser } from "@/lib/services/auth.service";
-import { resolveUserProfileSummary } from "@/lib/services/profile.service";
+import { resolveUserProfileContext } from "@/lib/services/profile.service";
 import { getLocalDateInTimezone } from "@/lib/utils/date";
 import { analyticsQuerySchema } from "@/lib/validations/analytics";
 
 export async function GET(request: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json(
+      { error: "Authentication required" },
+      { status: 401 }
+    );
+  }
+
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return NextResponse.json(
-        { error: "Authentication required" },
-        { status: 401 }
-      );
-    }
 
     const { searchParams } = request.nextUrl;
     const parsed = analyticsQuerySchema.safeParse({
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const profile = await resolveUserProfileSummary(user);
+    const profile = await resolveUserProfileContext(user);
     const todayDate = getLocalDateInTimezone(profile.timezone);
 
     const payload = await getAnalyticsDashboardSeed(

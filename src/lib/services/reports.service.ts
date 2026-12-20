@@ -64,6 +64,7 @@ export async function getReportsPayload(
 
   const supabase = await createClient();
   const paddedStartIso = `${addDaysToIsoDate(period.from, -1)}T00:00:00.000Z`;
+  const paddedEndIso = `${addDaysToIsoDate(period.to, 2)}T00:00:00.000Z`;
   const nextDate = addDaysToIsoDate(period.to, 1);
   const targetYear = Number.parseInt(period.from.slice(0, 4), 10);
 
@@ -90,13 +91,17 @@ export async function getReportsPayload(
         "id, title, category, priority, status, source, original_scheduled_date, current_scheduled_date, completed_at, postponement_count, created_at"
       )
       .eq("user_id", userId)
-      .is("archived_at", null),
+      .is("archived_at", null)
+      .or(
+        `status.neq.completed,current_scheduled_date.gte.${period.from},completed_at.gte.${paddedStartIso},updated_at.gte.${paddedStartIso}`
+      ),
 
     supabase
       .from("task_history")
       .select("id, task_id, event_type, from_date, to_date, reason, created_at")
       .eq("user_id", userId)
       .gte("created_at", paddedStartIso)
+      .lte("created_at", paddedEndIso)
       .order("created_at", { ascending: false }),
 
     supabase
@@ -155,7 +160,8 @@ export async function getReportsPayload(
       .select("id, learning_item_id, title, reference_type, url, created_at")
       .eq("user_id", userId)
       .is("archived_at", null)
-      .gte("created_at", paddedStartIso),
+      .gte("created_at", paddedStartIso)
+      .lte("created_at", paddedEndIso),
 
     supabase
       .from("milestones")
@@ -198,7 +204,10 @@ export async function getReportsPayload(
         "id, title, suggested_type, status, converted_record_type, priority, processed_at, created_at"
       )
       .eq("user_id", userId)
-      .is("archived_at", null),
+      .is("archived_at", null)
+      .or(
+        `status.eq.new,created_at.gte.${paddedStartIso},processed_at.gte.${paddedStartIso}`
+      ),
   ]);
 
   const coreErrors = [

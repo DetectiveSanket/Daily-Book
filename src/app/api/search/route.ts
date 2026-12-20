@@ -4,14 +4,15 @@ import { searchWorkspace } from "@/lib/services/search.service";
 import { searchQuerySchema } from "@/lib/validations/search";
 
 export async function GET(request: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json(
+      { error: "Authentication required" },
+      { status: 401 }
+    );
+  }
+
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return NextResponse.json(
-        { error: "Authentication required" },
-        { status: 401 }
-      );
-    }
 
     const { searchParams } = request.nextUrl;
     const parsed = searchQuerySchema.safeParse({

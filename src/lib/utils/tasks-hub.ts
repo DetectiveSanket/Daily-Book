@@ -140,6 +140,16 @@ export function isActiveDailyTaskStatus(status: string): boolean {
   );
 }
 
+/**
+ * Returns true ONLY for statuses that should automatically carry forward to the
+ * next day if left unfinished (`pending` and `in_progress`).
+ * Parked statuses (`not_started`, `on_hold`, `blocked`) and terminal/rescheduled
+ * statuses (`completed`, `postponed`, `cancelled`) never snowball automatically.
+ */
+export function shouldAutoCarryForwardStatus(status: string): boolean {
+  return status === "pending" || status === "in_progress";
+}
+
 export function isValidTaskHubTab(
   value: string | undefined | null
 ): value is TaskHubTab {

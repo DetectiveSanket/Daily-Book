@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
@@ -35,10 +36,30 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { PostponeDialog } from "@/components/end-note/postpone-dialog";
-import { TaskHistoryDialog } from "@/components/end-note/task-history-dialog";
-import { ToolVaultDialog } from "@/components/learning/tool-vault-dialog";
+import type { RoutableTaskTarget } from "@/components/shared/task-route-dialog";
 import { TaskStatusDropdown } from "@/components/shared/task-status-dropdown";
+
+const TaskHistoryDialog = dynamic(
+  () =>
+    import("@/components/end-note/task-history-dialog").then(
+      (mod) => mod.TaskHistoryDialog
+    ),
+  { ssr: false }
+);
+const ToolVaultDialog = dynamic(
+  () =>
+    import("@/components/learning/tool-vault-dialog").then(
+      (mod) => mod.ToolVaultDialog
+    ),
+  { ssr: false }
+);
+const TaskRouteDialog = dynamic(
+  () =>
+    import("@/components/shared/task-route-dialog").then(
+      (mod) => mod.TaskRouteDialog
+    ),
+  { ssr: false }
+);
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -53,8 +74,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   createUnifiedTaskAction,
   deleteUnifiedTaskAction,
-  postponeUnifiedTaskAction,
   updateUnifiedTaskAction,
+  type RouteTaskOutcome,
 } from "@/lib/actions/tasks";
 import { cn } from "@/lib/utils";
 import {
@@ -492,44 +513,53 @@ export function TasksHubDashboard({
     }
   }
 
-  async function handleConfirmPostpone(
-    _activityId: string,
-    targetDate: string,
-    reason: string
+  function handleTaskRouted(
+    outcome: RouteTaskOutcome,
+    routedTask: RoutableTaskTarget
   ) {
-    if (!postponeTarget) return;
-    setIsMutating(true);
-    const res = await postponeUnifiedTaskAction({
-      activityId: postponeTarget.activityId,
-      taskId: postponeTarget.taskId,
-      targetDate,
-      reason: reason || undefined,
-    });
-    setIsMutating(false);
-
-    if (!res.success) {
-      toast.error(res.error ?? "Unable to postpone task.");
-      return;
+    const nowIso = new Date().toISOString();
+    if (outcome.removedFromTasks) {
+      setItems((prev) => prev.filter((curr) => curr.id !== routedTask.id));
+    } else if (
+      (outcome.destination === "tomorrows_focus" ||
+        outcome.destination === "reschedule") &&
+      outcome.targetDate
+    ) {
+      const nextDate = outcome.targetDate;
+      setItems((prev) =>
+        prev.map((curr) =>
+          curr.id === routedTask.id
+            ? {
+                ...curr,
+                scheduledDate: nextDate,
+                status: "pending",
+                completedAt: null,
+                isFocus:
+                  outcome.destination === "tomorrows_focus"
+                    ? true
+                    : curr.isFocus,
+                postponementCount: curr.postponementCount + 1,
+                updatedAt: nowIso,
+              }
+            : curr
+        )
+      );
+    } else if (outcome.destination === "park_status" && outcome.newStatus) {
+      const nextStatus = outcome.newStatus;
+      setItems((prev) =>
+        prev.map((curr) =>
+          curr.id === routedTask.id
+            ? {
+                ...curr,
+                status: nextStatus,
+                completedAt: null,
+                updatedAt: nowIso,
+              }
+            : curr
+        )
+      );
     }
-
-    setItems((prev) =>
-      prev.map((curr) =>
-        curr.id === postponeTarget.id
-          ? {
-              ...curr,
-              scheduledDate: targetDate,
-              status: "pending",
-              completedAt: null,
-              postponementCount: curr.postponementCount + 1,
-            }
-          : curr
-      )
-    );
     setPostponeTarget(null);
-    router.refresh();
-    toast.success(
-      `Postponed to ${format(parseISO(targetDate), "MMM d, yyyy")}`
-    );
   }
 
   return (
@@ -1102,6 +1132,16 @@ export function TasksHubDashboard({
                             {/* Badges & Actions */}
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="flex flex-wrap items-center gap-1.5">
+                                {item.isFocus && (
+                                  <Badge
+                                    variant="outline"
+                                    className="h-5 gap-1 border-warning/40 bg-warning/10 px-1.5 text-[10px] text-warning"
+                                  >
+                                    <Star className="h-2.5 w-2.5 fill-current" />
+                                    Top Focus
+                                  </Badge>
+                                )}
+
                                 {isLearning && (
                                   <Badge
                                     variant="outline"
@@ -1206,11 +1246,12 @@ export function TasksHubDashboard({
                                     type="button"
                                     variant="ghost"
                                     size="xs"
+                                    title="Move to Tomorrow's Focus, Learning, Milestone, Inbox, or another date"
                                     onClick={() => setPostponeTarget(item)}
-                                    className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                                    className="h-7 gap-1 px-2 text-xs text-primary hover:bg-primary/10 hover:text-primary"
                                   >
                                     <CalendarArrowUp className="h-3.5 w-3.5" />
-                                    <span>Move</span>
+                                    <span>Move / Route</span>
                                   </Button>
                                 )}
 
@@ -1254,41 +1295,55 @@ export function TasksHubDashboard({
         })}
       </Tabs>
 
-      <PostponeDialog
-        key={postponeTarget ? `hub-postpone-${postponeTarget.id}` : "hub-none"}
-        activity={
-          postponeTarget ? toDialogActivityRecord(postponeTarget) : null
-        }
-        open={Boolean(postponeTarget)}
-        isSubmitting={isMutating}
-        onOpenChange={(open) => {
-          if (!open) setPostponeTarget(null);
-        }}
-        onConfirm={handleConfirmPostpone}
-      />
+      {postponeTarget && (
+        <TaskRouteDialog
+          key={`hub-route-${postponeTarget.id}`}
+          task={{
+            id: postponeTarget.id,
+            activityId: postponeTarget.activityId,
+            taskId: postponeTarget.taskId,
+            title: postponeTarget.title,
+            notes: postponeTarget.notes,
+            priority: postponeTarget.priority,
+            scheduledDate: postponeTarget.scheduledDate,
+            postponementCount: postponeTarget.postponementCount,
+          }}
+          todayDate={seed.todayDate}
+          domains={seed.domains}
+          open={Boolean(postponeTarget)}
+          onOpenChange={(open) => {
+            if (!open) setPostponeTarget(null);
+          }}
+          onRouted={handleTaskRouted}
+        />
+      )}
 
-      <TaskHistoryDialog
-        key={historyTarget ? `hub-history-${historyTarget.id}` : "hub-hist-none"}
-        activity={historyTarget ? toDialogActivityRecord(historyTarget) : null}
-        open={Boolean(historyTarget)}
-        onOpenChange={(open) => {
-          if (!open) setHistoryTarget(null);
-        }}
-      />
+      {historyTarget && (
+        <TaskHistoryDialog
+          key={`hub-history-${historyTarget.id}`}
+          activity={toDialogActivityRecord(historyTarget)}
+          open={Boolean(historyTarget)}
+          onOpenChange={(open) => {
+            if (!open) setHistoryTarget(null);
+          }}
+        />
+      )}
 
-      <ToolVaultDialog
-        key={`tasks-vault-${vaultDialogOpen}`}
-        open={vaultDialogOpen}
-        onOpenChange={setVaultDialogOpen}
-        onSaved={() => {
-          toast.info("View anytime in Learning -> Tool Vault", {
-            action: {
-              label: "Open Vault",
-              onClick: () => router.push("/learning?tab=vault"),
-            },
-          });
-        }}
-      />
+      {vaultDialogOpen && (
+        <ToolVaultDialog
+          key={`tasks-vault-${vaultDialogOpen}`}
+          open={vaultDialogOpen}
+          onOpenChange={setVaultDialogOpen}
+          onSaved={() => {
+            toast.info("View anytime in Learning -> Tool Vault", {
+              action: {
+                label: "Open Vault",
+                onClick: () => router.push("/learning?tab=vault"),
+              },
+            });
+          }}
+        />
+      )}
     </div>
   );
 }

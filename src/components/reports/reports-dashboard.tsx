@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -26,11 +27,6 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { toast } from "sonner";
-import {
-  ReportDailyActivityChart,
-  ReportDomainLearningChart,
-  ReportWeeklyTrendChart,
-} from "@/components/reports/reports-charts";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -44,12 +40,39 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getDayRatingOption } from "@/lib/constants/day-rating";
 import { cn } from "@/lib/utils";
-import { generateReportPdfBytes } from "@/lib/utils/reports-pdf";
 import type {
   ReportsPayload,
   ReportTaskItem,
   ReportType,
 } from "@/types/reports";
+
+const reportChartLoading = () => (
+  <div className="h-56 w-full animate-pulse rounded-lg bg-muted/50" />
+);
+
+const ReportDailyActivityChart = dynamic(
+  () =>
+    import("@/components/reports/reports-charts").then(
+      (mod) => mod.ReportDailyActivityChart
+    ),
+  { ssr: false, loading: reportChartLoading }
+);
+
+const ReportDomainLearningChart = dynamic(
+  () =>
+    import("@/components/reports/reports-charts").then(
+      (mod) => mod.ReportDomainLearningChart
+    ),
+  { ssr: false, loading: reportChartLoading }
+);
+
+const ReportWeeklyTrendChart = dynamic(
+  () =>
+    import("@/components/reports/reports-charts").then(
+      (mod) => mod.ReportWeeklyTrendChart
+    ),
+  { ssr: false, loading: reportChartLoading }
+);
 
 const PRIORITY_BADGE_CLASSES: Record<string, string> = {
   high: "bg-destructive/12 text-destructive border-destructive/20",
@@ -232,9 +255,12 @@ export function ReportsDashboard({
     void loadReport(data.period.type, normalized);
   }
 
-  function handleDownloadPdf() {
+  async function handleDownloadPdf() {
     setIsExporting(true);
     try {
+      const { generateReportPdfBytes } = await import(
+        "@/lib/utils/reports-pdf"
+      );
       const pdfBytes = generateReportPdfBytes(data);
       const buffer = new ArrayBuffer(pdfBytes.byteLength);
       new Uint8Array(buffer).set(pdfBytes);

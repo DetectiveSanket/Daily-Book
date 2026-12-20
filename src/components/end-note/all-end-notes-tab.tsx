@@ -38,10 +38,14 @@ import { getEndNoteDetailAction } from "@/lib/actions/end-note";
 import { getDayRatingOption } from "@/lib/constants/day-rating";
 import { cn } from "@/lib/utils";
 import type { DailyNoteMood, DailyNoteSummaryItem } from "@/types/end-note";
-import {
-  EndNoteDetailDialog,
-  type EndNoteDetailData,
-} from "./end-note-detail-dialog";
+import dynamic from "next/dynamic";
+import type { EndNoteDetailData } from "./end-note-detail-dialog";
+
+const EndNoteDetailDialog = dynamic(
+  () =>
+    import("./end-note-detail-dialog").then((mod) => mod.EndNoteDetailDialog),
+  { ssr: false }
+);
 
 const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 
@@ -496,14 +500,16 @@ export function AllEndNotesTab({
         )}
       </div>
 
-      <EndNoteDetailDialog
-        open={detailOpen}
-        loading={detailLoading}
-        error={detailError}
-        detail={detailData}
-        emptyDate={emptyPreviewDate}
-        onOpenChange={setDetailOpen}
-      />
+      {detailOpen && (
+        <EndNoteDetailDialog
+          open={detailOpen}
+          loading={detailLoading}
+          error={detailError}
+          detail={detailData}
+          emptyDate={emptyPreviewDate}
+          onOpenChange={setDetailOpen}
+        />
+      )}
     </div>
   );
 }

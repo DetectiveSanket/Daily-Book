@@ -146,6 +146,7 @@ export interface EndNoteWorkspaceSeed {
   attachments: EndNoteAttachment[];
   summaries: DailyNoteSummaryItem[];
   recurrenceRules: RecurrenceRuleRecord[];
+  domains?: Array<{ id: string; name: string }>;
 }
 
 export type TaskHistoryEventType =

@@ -1,5 +1,6 @@
 import { format, subDays } from "date-fns";
 import { isSupabaseConfigured } from "@/lib/env";
+import { getCurrentUser } from "@/lib/services/auth.service";
 import { getHomeInboxSummary } from "@/lib/services/inbox.service";
 import { getHomeTomorrowsFocusSummary } from "@/lib/services/tomorrows-focus.service";
 import { createClient } from "@/lib/supabase/server";
@@ -258,32 +259,45 @@ class SupabaseHomeDashboardRepository implements HomeDashboardRepository {
 
     const tomorrowDate = addDaysToIsoDate(localDate, 1);
 
-    const [activitiesRes, notesRes, inboxSummary, tomorrowsFocus, authRes] =
-      await Promise.all([
-        supabase
-          .from("daily_activities")
-          .select(
-            "id, daily_note_id, title, notes, activity_kind, scheduled_date, priority, status, is_focus, completed_at, created_at"
-          )
-          .eq("user_id", userId)
-          .is("archived_at", null)
-          .neq("status", "cancelled")
-          .order("scheduled_date", { ascending: false })
-          .order("created_at", { ascending: false })
-          .limit(300),
-        supabase
-          .from("daily_notes")
-          .select(
-            "id, local_date, title, overall_summary, learning_note, mood, day_rating, lifecycle_status"
-          )
-          .eq("user_id", userId)
-          .is("archived_at", null)
-          .order("local_date", { ascending: false })
-          .limit(90),
-        getHomeInboxSummary(userId),
-        getHomeTomorrowsFocusSummary(userId, tomorrowDate),
-        supabase.auth.getUser(),
-      ]);
+    const [
+      activitiesRes,
+      notesRes,
+      inboxSummary,
+      tomorrowsFocus,
+      currentUser,
+      domainsRes,
+    ] = await Promise.all([
+      supabase
+        .from("daily_activities")
+        .select(
+          "id, daily_note_id, title, notes, activity_kind, scheduled_date, priority, status, is_focus, completed_at, created_at"
+        )
+        .eq("user_id", userId)
+        .is("archived_at", null)
+        .neq("status", "cancelled")
+        .order("scheduled_date", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(300),
+      supabase
+        .from("daily_notes")
+        .select(
+          "id, local_date, title, overall_summary, learning_note, mood, day_rating, lifecycle_status"
+        )
+        .eq("user_id", userId)
+        .is("archived_at", null)
+        .order("local_date", { ascending: false })
+        .limit(90),
+      getHomeInboxSummary(userId),
+      getHomeTomorrowsFocusSummary(userId, tomorrowDate),
+      getCurrentUser(),
+      supabase
+        .from("domains")
+        .select("id, name")
+        .eq("user_id", userId)
+        .is("archived_at", null)
+        .order("sort_order", { ascending: true })
+        .order("name", { ascending: true }),
+    ]);
 
     if (activitiesRes.error || notesRes.error) {
       return {
@@ -311,7 +325,7 @@ class SupabaseHomeDashboardRepository implements HomeDashboardRepository {
     }>;
 
     const statusOverrides = parseTaskStatusOverrides(
-      authRes.data.user?.user_metadata?.task_status_overrides
+      currentUser?.user_metadata?.task_status_overrides
     );
 
     const tasks: DashboardTask[] = rawActivities.map((act) => ({
@@ -388,6 +402,10 @@ class SupabaseHomeDashboardRepository implements HomeDashboardRepository {
       };
     });
 
+    const domains = ((domainsRes.data ?? []) as Array<{ id: string; name: string }>).map(
+      (d) => ({ id: d.id, name: d.name })
+    );
+
     return {
       initialDate: localDate,
       persistenceReady: true,
@@ -397,6 +415,7 @@ class SupabaseHomeDashboardRepository implements HomeDashboardRepository {
       quickTips: QUICK_TIPS,
       inboxSummary,
       tomorrowsFocus,
+      domains,
     };
   }
 }

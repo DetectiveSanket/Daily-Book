@@ -48,6 +48,8 @@ import { HighlightText } from "./highlight-text";
 const RECENT_SEARCHES_KEY = "pgos_recent_searches";
 const MAX_RECENT_SEARCHES = 6;
 const DEBOUNCE_MS = 250;
+const SEARCH_CACHE_TTL_MS = 30_000;
+const MAX_SEARCH_CACHE_ENTRIES = 40;
 
 type DatePreset = "all" | "today" | "7d" | "30d" | "custom";
 
@@ -256,6 +258,9 @@ export function GlobalSearchDialog({
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const queryCacheRef = useRef<
+    Map<string, { data: SearchResponse; expiresAt: number }>
+  >(new Map());
 
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -289,7 +294,7 @@ export function GlobalSearchDialog({
   );
   const [activeIndex, setActiveIndex] = useState<number>(-1);
 
-  // Focus input on open
+  // Focus input on open; clear ephemeral search cache when closed so new mutations reflect on next open
   useEffect(() => {
     if (open) {
       const timer = window.setTimeout(() => {
@@ -298,6 +303,7 @@ export function GlobalSearchDialog({
       return () => window.clearTimeout(timer);
     } else {
       abortControllerRef.current?.abort();
+      queryCacheRef.current.clear();
     }
   }, [open]);
 
@@ -309,6 +315,43 @@ export function GlobalSearchDialog({
   const executeSearch = useCallback(
     async (searchTerm: string, offset: number, append: boolean) => {
       if (!searchTerm) return;
+
+      const params = new URLSearchParams({
+        q: searchTerm,
+        module: selectedModule,
+        limit: selectedModule === "all" ? "5" : "15",
+        offset: String(offset),
+      });
+      if (statusFilter && statusFilter !== "all") {
+        params.set("status", statusFilter);
+      }
+      if (dateRange.dateFrom) {
+        params.set("dateFrom", dateRange.dateFrom);
+      }
+      if (dateRange.dateTo) {
+        params.set("dateTo", dateRange.dateTo);
+      }
+
+      const queryKey = params.toString();
+      const cached = queryCacheRef.current.get(queryKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        abortControllerRef.current?.abort();
+        const data = cached.data;
+        setResults((prev) =>
+          append ? [...prev, ...data.results] : data.results
+        );
+        setModuleCounts(data.moduleCounts);
+        setTotalCount(data.totalCount);
+        setHasMore(data.hasMore);
+        setNextOffset(data.nextOffset);
+        setError(null);
+        setIsLoading(false);
+        setIsLoadingMore(false);
+        if (!append) {
+          setActiveIndex(data.results.length > 0 ? 0 : -1);
+        }
+        return;
+      }
 
       abortControllerRef.current?.abort();
       const controller = new AbortController();
@@ -322,23 +365,7 @@ export function GlobalSearchDialog({
       setError(null);
 
       try {
-        const params = new URLSearchParams({
-          q: searchTerm,
-          module: selectedModule,
-          limit: selectedModule === "all" ? "5" : "15",
-          offset: String(offset),
-        });
-        if (statusFilter && statusFilter !== "all") {
-          params.set("status", statusFilter);
-        }
-        if (dateRange.dateFrom) {
-          params.set("dateFrom", dateRange.dateFrom);
-        }
-        if (dateRange.dateTo) {
-          params.set("dateTo", dateRange.dateTo);
-        }
-
-        const res = await fetch(`/api/search?${params.toString()}`, {
+        const res = await fetch(`/api/search?${queryKey}`, {
           method: "GET",
           signal: controller.signal,
           headers: { Accept: "application/json" },
@@ -350,6 +377,17 @@ export function GlobalSearchDialog({
         }
 
         const data = payload as SearchResponse;
+        if (queryCacheRef.current.size >= MAX_SEARCH_CACHE_ENTRIES) {
+          const oldestKey = queryCacheRef.current.keys().next().value;
+          if (oldestKey) {
+            queryCacheRef.current.delete(oldestKey);
+          }
+        }
+        queryCacheRef.current.set(queryKey, {
+          data,
+          expiresAt: Date.now() + SEARCH_CACHE_TTL_MS,
+        });
+
         setResults((prev) =>
           append ? [...prev, ...data.results] : data.results
         );

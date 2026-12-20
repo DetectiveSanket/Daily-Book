@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { TomorrowsFocusDashboard } from "@/components/tomorrows-focus/tomorrows-focus-dashboard";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAuthenticatedUser } from "@/lib/services/auth.service";
-import { ensureProfileForUser } from "@/lib/services/profile.service";
+import { resolveUserProfileContext } from "@/lib/services/profile.service";
 import { getTomorrowsFocusSeed } from "@/lib/services/tomorrows-focus.service";
 import {
   addDaysToIsoDate,
@@ -23,12 +23,14 @@ async function TomorrowsFocusContent({
 }) {
   await connection();
   const user = await requireAuthenticatedUser("/login");
-  const profile = await ensureProfileForUser(user);
-  const timezone = profile?.timezone ?? "Asia/Kolkata";
+  const [profile, params] = await Promise.all([
+    resolveUserProfileContext(user),
+    searchParams,
+  ]);
+  const timezone = profile.timezone;
   const todayDate = getLocalDateInTimezone(timezone);
   const defaultTomorrowDate = addDaysToIsoDate(todayDate, 1);
 
-  const params = await searchParams;
   const selectedDate = isValidIsoDate(params.date)
     ? params.date
     : defaultTomorrowDate;

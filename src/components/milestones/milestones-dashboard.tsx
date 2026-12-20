@@ -54,9 +54,20 @@ import type {
   MilestoneWorkspaceSeed,
 } from "@/types/milestones";
 import { MilestoneCard } from "./milestone-card";
+import dynamic from "next/dynamic";
 import { MILESTONE_STATUS_OPTIONS } from "./milestone-constants";
-import { MilestoneDetailDialog } from "./milestone-detail-dialog";
-import { MilestoneDialog } from "./milestone-dialog";
+
+const MilestoneDetailDialog = dynamic(
+  () =>
+    import("./milestone-detail-dialog").then(
+      (mod) => mod.MilestoneDetailDialog
+    ),
+  { ssr: false }
+);
+const MilestoneDialog = dynamic(
+  () => import("./milestone-dialog").then((mod) => mod.MilestoneDialog),
+  { ssr: false }
+);
 
 type MilestoneTab =
   | "active"
@@ -844,123 +855,129 @@ export function MilestonesDashboard({
       </Tabs>
 
       {/* Create / Edit Dialog */}
-      <MilestoneDialog
-        key={editingMilestone?.id ?? (createEditOpen ? "new-milestone" : "closed")}
-        open={createEditOpen}
-        onOpenChange={setCreateEditOpen}
-        domains={seed.domains}
-        categories={seed.categories}
-        milestone={editingMilestone}
-        onSaved={handleSavedMilestone}
-      />
+      {(createEditOpen || Boolean(editingMilestone)) && (
+        <MilestoneDialog
+          key={
+            editingMilestone?.id ?? (createEditOpen ? "new-milestone" : "closed")
+          }
+          open={createEditOpen}
+          onOpenChange={setCreateEditOpen}
+          domains={seed.domains}
+          categories={seed.categories}
+          milestone={editingMilestone}
+          onSaved={handleSavedMilestone}
+        />
+      )}
 
       {/* Detail & Objectives Dialog */}
-      <MilestoneDetailDialog
-        milestone={detailMilestone}
-        todayDate={seed.todayDate}
-        domainName={
-          detailMilestone?.domainId
-            ? domainById.get(detailMilestone.domainId)?.name ?? null
-            : null
-        }
-        categoryPath={
-          detailMilestone?.categoryId
-            ? getCategoryBreadcrumb(
-                seed.categories,
-                detailMilestone.categoryId
-              ).join(" / ") || null
-            : null
-        }
-        linkedTasks={linkedTasks}
-        linkedLearningItems={linkedLearningItems}
-        availableTasks={availableTasks}
-        availableLearningItems={availableLearningItems}
-        onOpenChange={(open) => {
-          if (!open) setDetailMilestoneId(null);
-        }}
-        onEdit={(m) => {
-          setDetailMilestoneId(null);
-          handleOpenEdit(m);
-        }}
-        onMilestoneUpdated={(updated) => {
-          setMilestones((prev) =>
-            prev.map((m) => (m.id === updated.id ? updated : m))
-          );
-          setArchivedMilestones((prev) =>
-            prev.map((m) => (m.id === updated.id ? updated : m))
-          );
-        }}
-        onMilestoneArchived={(archived) => {
-          setMilestones((prev) => prev.filter((m) => m.id !== archived.id));
-          setArchivedMilestones((prev) => [archived, ...prev]);
-        }}
-        onMilestoneDeleted={(id) => {
-          setMilestones((prev) => prev.filter((m) => m.id !== id));
-          setArchivedMilestones((prev) => prev.filter((m) => m.id !== id));
-          setLinkedTasks((prev) => prev.filter((t) => t.milestoneId !== id));
-          setLinkedLearningItems((prev) =>
-            prev.filter((l) => l.milestoneId !== id)
-          );
-        }}
-        onTaskLinked={(linkedTask, newTaskOption) => {
-          setLinkedTasks((prev) => [...prev, linkedTask]);
-          if (newTaskOption) {
-            setAvailableTasks((prev) => [newTaskOption, ...prev]);
+      {detailMilestone && (
+        <MilestoneDetailDialog
+          milestone={detailMilestone}
+          todayDate={seed.todayDate}
+          domainName={
+            detailMilestone.domainId
+              ? domainById.get(detailMilestone.domainId)?.name ?? null
+              : null
           }
-        }}
-        onTaskUnlinked={(milestoneId, taskId) => {
-          setLinkedTasks((prev) =>
-            prev.filter(
-              (t) => !(t.milestoneId === milestoneId && t.id === taskId)
-            )
-          );
-        }}
-        onTaskStatusUpdated={(updatedTask) => {
-          setAvailableTasks((prev) =>
-            prev.map((t) => (t.id === updatedTask.id ? updatedTask : t))
-          );
-          setLinkedTasks((prev) =>
-            prev.map((t) =>
-              t.id === updatedTask.id ? { ...t, ...updatedTask } : t
-            )
-          );
-        }}
-        onLearningLinked={(linkedItem) => {
-          setLinkedLearningItems((prev) => [...prev, linkedItem]);
-        }}
-        onLearningUnlinked={(milestoneId, learningItemId) => {
-          setLinkedLearningItems((prev) =>
-            prev.filter(
-              (l) =>
-                !(
-                  l.milestoneId === milestoneId &&
-                  l.learningItemId === learningItemId
-                )
-            )
-          );
-        }}
-        onLearningStatusUpdated={(
-          learningItemId,
-          status: LearningStatus,
-          completedAt,
-          updatedAt
-        ) => {
-          setAvailableLearningItems((prev) =>
-            prev.map((l) =>
-              l.id === learningItemId
-                ? { ...l, status, completedAt, updatedAt }
-                : l
-            )
-          );
-          setLinkedLearningItems((prev) =>
-            prev.map((l) =>
-              l.learningItemId === learningItemId
-                ? { ...l, status, completedAt, updatedAt }
-                : l
-            )
-          );
-        }}
-      />
+          categoryPath={
+            detailMilestone.categoryId
+              ? getCategoryBreadcrumb(
+                  seed.categories,
+                  detailMilestone.categoryId
+                ).join(" / ") || null
+              : null
+          }
+          linkedTasks={linkedTasks}
+          linkedLearningItems={linkedLearningItems}
+          availableTasks={availableTasks}
+          availableLearningItems={availableLearningItems}
+          onOpenChange={(open) => {
+            if (!open) setDetailMilestoneId(null);
+          }}
+          onEdit={(m) => {
+            setDetailMilestoneId(null);
+            handleOpenEdit(m);
+          }}
+          onMilestoneUpdated={(updated) => {
+            setMilestones((prev) =>
+              prev.map((m) => (m.id === updated.id ? updated : m))
+            );
+            setArchivedMilestones((prev) =>
+              prev.map((m) => (m.id === updated.id ? updated : m))
+            );
+          }}
+          onMilestoneArchived={(archived) => {
+            setMilestones((prev) => prev.filter((m) => m.id !== archived.id));
+            setArchivedMilestones((prev) => [archived, ...prev]);
+          }}
+          onMilestoneDeleted={(id) => {
+            setMilestones((prev) => prev.filter((m) => m.id !== id));
+            setArchivedMilestones((prev) => prev.filter((m) => m.id !== id));
+            setLinkedTasks((prev) => prev.filter((t) => t.milestoneId !== id));
+            setLinkedLearningItems((prev) =>
+              prev.filter((l) => l.milestoneId !== id)
+            );
+          }}
+          onTaskLinked={(linkedTask, newTaskOption) => {
+            setLinkedTasks((prev) => [...prev, linkedTask]);
+            if (newTaskOption) {
+              setAvailableTasks((prev) => [newTaskOption, ...prev]);
+            }
+          }}
+          onTaskUnlinked={(milestoneId, taskId) => {
+            setLinkedTasks((prev) =>
+              prev.filter(
+                (t) => !(t.milestoneId === milestoneId && t.id === taskId)
+              )
+            );
+          }}
+          onTaskStatusUpdated={(updatedTask) => {
+            setAvailableTasks((prev) =>
+              prev.map((t) => (t.id === updatedTask.id ? updatedTask : t))
+            );
+            setLinkedTasks((prev) =>
+              prev.map((t) =>
+                t.id === updatedTask.id ? { ...t, ...updatedTask } : t
+              )
+            );
+          }}
+          onLearningLinked={(linkedItem) => {
+            setLinkedLearningItems((prev) => [...prev, linkedItem]);
+          }}
+          onLearningUnlinked={(milestoneId, learningItemId) => {
+            setLinkedLearningItems((prev) =>
+              prev.filter(
+                (l) =>
+                  !(
+                    l.milestoneId === milestoneId &&
+                    l.learningItemId === learningItemId
+                  )
+              )
+            );
+          }}
+          onLearningStatusUpdated={(
+            learningItemId,
+            status: LearningStatus,
+            completedAt,
+            updatedAt
+          ) => {
+            setAvailableLearningItems((prev) =>
+              prev.map((l) =>
+                l.id === learningItemId
+                  ? { ...l, status, completedAt, updatedAt }
+                  : l
+              )
+            );
+            setLinkedLearningItems((prev) =>
+              prev.map((l) =>
+                l.learningItemId === learningItemId
+                  ? { ...l, status, completedAt, updatedAt }
+                  : l
+              )
+            );
+          }}
+        />
+      )}
     </div>
   );
 }

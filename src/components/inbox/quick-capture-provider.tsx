@@ -8,9 +8,15 @@ import {
   useRef,
   useState,
 } from "react";
+import dynamic from "next/dynamic";
 import { getUnprocessedInboxCountAction } from "@/lib/actions/inbox";
 import type { InboxItemRecord, InboxItemType } from "@/types/inbox";
-import { QuickCaptureDialog } from "./quick-capture-dialog";
+
+const QuickCaptureDialog = dynamic(
+  () =>
+    import("./quick-capture-dialog").then((mod) => mod.QuickCaptureDialog),
+  { ssr: false }
+);
 
 type CaptureListener = (item: InboxItemRecord) => void;
 
@@ -53,6 +59,7 @@ export function QuickCaptureProvider({
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [hasOpened, setHasOpened] = useState(false);
   const [defaultType, setDefaultType] = useState<InboxItemType>("note");
   const [unprocessedCount, setUnprocessedCount] = useState(
     initialUnprocessedCount
@@ -61,6 +68,7 @@ export function QuickCaptureProvider({
 
   const openQuickCapture = useCallback((type: InboxItemType = "note") => {
     setDefaultType(type);
+    setHasOpened(true);
     setOpen(true);
   }, []);
 
@@ -126,13 +134,15 @@ export function QuickCaptureProvider({
       }}
     >
       {children}
-      <QuickCaptureDialog
-        key={open ? `open-${defaultType}` : "closed"}
-        open={open}
-        defaultType={defaultType}
-        onOpenChange={setOpen}
-        onCaptured={handleCaptured}
-      />
+      {hasOpened && (
+        <QuickCaptureDialog
+          key={open ? `open-${defaultType}` : "closed"}
+          open={open}
+          defaultType={defaultType}
+          onOpenChange={setOpen}
+          onCaptured={handleCaptured}
+        />
+      )}
     </QuickCaptureContext.Provider>
   );
 }

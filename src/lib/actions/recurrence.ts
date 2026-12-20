@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAuthenticatedUser } from "@/lib/services/auth.service";
-import { resolveUserProfileSummary } from "@/lib/services/profile.service";
+import { resolveUserProfileContext } from "@/lib/services/profile.service";
 import {
   generateRecurringOccurrencesForUser,
   mapRecurrenceRuleRow,
@@ -76,7 +76,7 @@ export async function createRecurrenceRuleAction(
   }
 
   const d = parsed.data;
-  const profile = await resolveUserProfileSummary(user);
+  const profile = await resolveUserProfileContext(user);
   const todayDate = getLocalDateInTimezone(profile.timezone);
   const weekdays = normalizeWeekdays(d.frequency, d.weekdays, d.startDate);
   const dayOfMonth = normalizeDayOfMonth(
@@ -170,7 +170,7 @@ export async function updateRecurrenceRuleAction(
   }
 
   const d = parsed.data;
-  const profile = await resolveUserProfileSummary(user);
+  const profile = await resolveUserProfileContext(user);
   const todayDate = getLocalDateInTimezone(profile.timezone);
   const supabase = await createClient();
 
@@ -308,7 +308,7 @@ export async function toggleRecurrenceRuleAction(
   }
 
   const { ruleId, isActive } = parsed.data;
-  const profile = await resolveUserProfileSummary(user);
+  const profile = await resolveUserProfileContext(user);
   const todayDate = getLocalDateInTimezone(profile.timezone);
   const supabase = await createClient();
 

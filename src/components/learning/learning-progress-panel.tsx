@@ -19,6 +19,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import dynamic from "next/dynamic";
 import type {
   DomainProgressStat,
   LearningActivityEvent,
@@ -26,7 +27,17 @@ import type {
   LearningStreakStats,
   LearningTrendPoint,
 } from "@/types/learning";
-import { LearningTrendChart } from "./learning-trend-chart";
+
+const LearningTrendChart = dynamic(
+  () =>
+    import("./learning-trend-chart").then((mod) => mod.LearningTrendChart),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-56 w-full animate-pulse rounded-xl bg-muted/40" />
+    ),
+  }
+);
 
 interface LearningProgressPanelProps {
   stats: LearningDashboardStats;

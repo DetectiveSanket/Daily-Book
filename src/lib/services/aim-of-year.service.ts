@@ -50,7 +50,14 @@ interface BlueprintRow {
   time_capsule_letter: string;
   time_capsule_sealed: boolean;
   time_capsule_sealed_at: string | null;
+  year_end_achievement?: string | null;
+  year_end_experience?: string | null;
+  year_end_message?: string | null;
 }
+
+const BASE_BLUEPRINT_COLUMNS =
+  "id, year, word_of_year, north_star_mantra, anti_goals, time_capsule_letter, time_capsule_sealed, time_capsule_sealed_at";
+const FULL_BLUEPRINT_COLUMNS = `${BASE_BLUEPRINT_COLUMNS}, year_end_achievement, year_end_experience, year_end_message`;
 
 interface PillarRow {
   blueprint_id: string;
@@ -109,13 +116,22 @@ class SupabaseAimOfYearRepository implements AimOfYearRepository {
 
     const supabase = await createClient();
 
-    const { data: existingBlueprints, error: bpError } = await supabase
+    let { data: existingBlueprints, error: bpError } = await supabase
       .from("year_blueprints")
-      .select(
-        "id, year, word_of_year, north_star_mantra, anti_goals, time_capsule_letter, time_capsule_sealed, time_capsule_sealed_at"
-      )
+      .select(FULL_BLUEPRINT_COLUMNS)
       .eq("user_id", userId)
       .order("year", { ascending: true });
+
+    // Graceful fallback if migration 000008 (harvest columns) is not applied yet
+    if (bpError && bpError.message.toLowerCase().includes("year_end_")) {
+      const fallback = await supabase
+        .from("year_blueprints")
+        .select(BASE_BLUEPRINT_COLUMNS)
+        .eq("user_id", userId)
+        .order("year", { ascending: true });
+      existingBlueprints = fallback.data as typeof existingBlueprints;
+      bpError = fallback.error;
+    }
 
     // If migration 000007 has not been applied to Supabase yet, return clean empty state.
     if (bpError) {
@@ -208,31 +224,6 @@ class SupabaseAimOfYearRepository implements AimOfYearRepository {
     const typedGoals = (goalRows ?? []) as GoalRow[];
     const typedInOut = (inOutRows ?? []) as InOutRow[];
 
-    // Optional query for migration 000008 columns so 000007 continues working even before 000008 is applied.
-    const { data: harvestRows } = await supabase
-      .from("year_blueprints")
-      .select("id, year_end_achievement, year_end_experience, year_end_message")
-      .eq("user_id", userId);
-
-    const harvestByBlueprintId = new Map<
-      string,
-      { achievement: string; experience: string; message: string }
-    >();
-    if (Array.isArray(harvestRows)) {
-      for (const row of harvestRows as Array<{
-        id: string;
-        year_end_achievement?: string;
-        year_end_experience?: string;
-        year_end_message?: string;
-      }>) {
-        harvestByBlueprintId.set(row.id, {
-          achievement: row.year_end_achievement ?? "",
-          experience: row.year_end_experience ?? "",
-          message: row.year_end_message ?? "",
-        });
-      }
-    }
-
     const blueprints: Record<number, YearBlueprint> = {};
 
     for (const bp of blueprintRows) {
@@ -287,10 +278,10 @@ class SupabaseAimOfYearRepository implements AimOfYearRepository {
           sealedAt: bp.time_capsule_sealed_at,
           unlockDateLabel: `Dec 31, ${bp.year}`,
         },
-        yearEndHarvest: harvestByBlueprintId.get(bp.id) ?? {
-          achievement: "",
-          experience: "",
-          message: "",
+        yearEndHarvest: {
+          achievement: bp.year_end_achievement ?? "",
+          experience: bp.year_end_experience ?? "",
+          message: bp.year_end_message ?? "",
         },
       };
     }

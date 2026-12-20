@@ -5,7 +5,7 @@ import { HomeDashboard } from "@/components/dashboard/home-dashboard";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAuthenticatedUser } from "@/lib/services/auth.service";
 import { homeDashboardService } from "@/lib/services/dashboard.service";
-import { ensureProfileForUser } from "@/lib/services/profile.service";
+import { resolveUserProfileContext } from "@/lib/services/profile.service";
 import { getLocalDateInTimezone, isValidIsoDate } from "@/lib/utils/date";
 
 export const metadata: Metadata = {
@@ -19,18 +19,17 @@ async function HomeContent({
 }) {
   await connection();
   const user = await requireAuthenticatedUser("/login");
-  const profile = await ensureProfileForUser(user);
-  const params = await searchParams;
+  const [profile, params] = await Promise.all([
+    resolveUserProfileContext(user),
+    searchParams,
+  ]);
 
   const displayName =
-    profile?.display_name ??
-    (typeof user.user_metadata?.display_name === "string"
-      ? user.user_metadata.display_name
-      : null) ??
-    user.email?.split("@")[0] ??
-    "there";
+    !user.email && profile.displayName === "User"
+      ? "there"
+      : profile.displayName;
 
-  const timezone = profile?.timezone ?? "Asia/Kolkata";
+  const timezone = profile.timezone;
   const todayLocal = getLocalDateInTimezone(timezone);
   const seed = await homeDashboardService.getHomeDashboardSeed(
     user.id,

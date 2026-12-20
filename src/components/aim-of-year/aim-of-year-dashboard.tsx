@@ -20,6 +20,7 @@ import {
   Target,
   Trash2,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -59,11 +60,24 @@ import {
   type YearGoal,
   type YearQuarter,
 } from "@/types/aim-of-year";
-import { GoalCreateDialog } from "./goal-create-dialog";
 import { IndianDateTime } from "./indian-date-time";
-import { LifeRadarChart } from "./life-radar-chart";
 import { TimeCapsuleCard } from "./time-capsule-card";
 import { YearEndHarvestCard } from "./year-end-harvest-card";
+
+const GoalCreateDialog = dynamic(
+  () => import("./goal-create-dialog").then((mod) => mod.GoalCreateDialog),
+  { ssr: false }
+);
+
+const LifeRadarChart = dynamic(
+  () => import("./life-radar-chart").then((mod) => mod.LifeRadarChart),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-[240px] w-full animate-pulse rounded-xl bg-muted/40" />
+    ),
+  }
+);
 
 const QUARTER_FILTERS: { value: "All" | YearQuarter; label: string }[] = [
   { value: "All", label: "All" },
@@ -1245,16 +1259,18 @@ export function AimOfYearDashboard({ seed }: { seed: AimOfYearSeed }) {
         </div>
       </div>
 
-      <GoalCreateDialog
-        open={createOpen}
-        onOpenChange={(open) => {
-          setCreateOpen(open);
-          if (!open) setEditingGoal(null);
-        }}
-        year={selectedYear}
-        editingGoal={editingGoal}
-        onSave={handleSaveGoal}
-      />
+      {(createOpen || Boolean(editingGoal)) && (
+        <GoalCreateDialog
+          open={createOpen}
+          onOpenChange={(open) => {
+            setCreateOpen(open);
+            if (!open) setEditingGoal(null);
+          }}
+          year={selectedYear}
+          editingGoal={editingGoal}
+          onSave={handleSaveGoal}
+        />
+      )}
     </div>
   );
 }

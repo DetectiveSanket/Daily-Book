@@ -39,6 +39,7 @@ const {
   isActiveDailyTaskStatus,
   mapLearningStatusToTaskStatus,
   resolveOverriddenStatus,
+  shouldAutoCarryForwardStatus,
 } = await import("@/lib/utils/tasks-hub");
 
 test("isActiveDailyTaskStatus keeps not_started, pending, in_progress, blocked active and clears completed, on_hold, postponed, cancelled", () => {
@@ -234,4 +235,37 @@ test("computeCompletionLeadTimeLabel and formatTaskTimestamp format creation/com
   );
   const formatted = formatTaskTimestamp("2026-12-12T10:00:00.000Z", "UTC");
   assert.ok(formatted.includes("Dec 12, 2026"));
+});
+
+test("shouldAutoCarryForwardStatus only rolls over pending and in_progress, pausing parked or terminal statuses", () => {
+  assert.equal(shouldAutoCarryForwardStatus("pending"), true);
+  assert.equal(shouldAutoCarryForwardStatus("in_progress"), true);
+
+  assert.equal(shouldAutoCarryForwardStatus("not_started"), false);
+  assert.equal(shouldAutoCarryForwardStatus("on_hold"), false);
+  assert.equal(shouldAutoCarryForwardStatus("blocked"), false);
+  assert.equal(shouldAutoCarryForwardStatus("completed"), false);
+  assert.equal(shouldAutoCarryForwardStatus("postponed"), false);
+  assert.equal(shouldAutoCarryForwardStatus("cancelled"), false);
+
+  // Overridden parked status also halts auto-carry-forward
+  const overrides = { "act-99": "on_hold" };
+  const effective = resolveOverriddenStatus("pending", overrides, "act-99");
+  assert.equal(shouldAutoCarryForwardStatus(effective), false);
+});
+
+test("multi-day postponed task (+5d / +10d) stays in Postponed tab until its scheduled date arrives", () => {
+  const postponedFiveDaysOut = {
+    status: "pending",
+    postponementCount: 1,
+    scheduledDate: "2026-12-25",
+  };
+  assert.equal(
+    classifyTaskHubTab(postponedFiveDaysOut, "2026-12-20"),
+    "postponed"
+  );
+  assert.equal(
+    classifyTaskHubTab(postponedFiveDaysOut, "2026-12-25"),
+    "pending"
+  );
 });

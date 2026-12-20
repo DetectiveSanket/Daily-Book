@@ -7,7 +7,13 @@ import {
   useEffect,
   useState,
 } from "react";
-import { GlobalSearchDialog } from "./global-search-dialog";
+import dynamic from "next/dynamic";
+
+const GlobalSearchDialog = dynamic(
+  () =>
+    import("./global-search-dialog").then((mod) => mod.GlobalSearchDialog),
+  { ssr: false }
+);
 
 interface GlobalSearchContextValue {
   isOpen: boolean;
@@ -35,8 +41,10 @@ export function GlobalSearchProvider({
   children: React.ReactNode;
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [hasOpened, setHasOpened] = useState(false);
 
   const openSearch = useCallback(() => {
+    setHasOpened(true);
     setIsOpen(true);
   }, []);
 
@@ -53,6 +61,7 @@ export function GlobalSearchProvider({
         event.key.toLowerCase() === "k"
       ) {
         event.preventDefault();
+        setHasOpened(true);
         setIsOpen((prev) => !prev);
       }
     };
@@ -64,7 +73,9 @@ export function GlobalSearchProvider({
   return (
     <GlobalSearchContext.Provider value={{ isOpen, openSearch, closeSearch }}>
       {children}
-      <GlobalSearchDialog open={isOpen} onOpenChange={setIsOpen} />
+      {hasOpened && (
+        <GlobalSearchDialog open={isOpen} onOpenChange={setIsOpen} />
+      )}
     </GlobalSearchContext.Provider>
   );
 }

@@ -1,0 +1,46 @@
+name: Scheduled Daily Email Notifications
+
+on:
+  schedule:
+    # Fires at :00 and :30 UTC (covers 10:00 AM IST = 04:30 UTC, 5:00 PM IST = 11:30 UTC, 9:00 PM IST = 15:30 UTC, plus custom times)
+    - cron: "0,30 * * * *"
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: "Optional specific slot to trigger (morning, midday, evening, custom)"
+        required: false
+        default: ""
+
+jobs:
+  dispatch-notifications:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Trigger Personal Growth OS Notification Cron Endpoint
+        env:
+          APP_URL: ${{ secrets.APP_URL || 'https://daily-book-three.vercel.app' }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          INPUT_SLOT: ${{ github.event.inputs.slot }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::notice::Skipping notification cron because CRON_SECRET repository secret is not set yet."
+            exit 0
+          fi
+
+          ENDPOINT="${APP_URL%/}/api/cron/notifications"
+          if [ -n "$INPUT_SLOT" ]; then
+            ENDPOINT="${ENDPOINT}?slot=${INPUT_SLOT}"
+          fi
+
+          HTTP_STATUS=$(curl -sS -o response.json -w "%{http_code}" \
+            -X POST "$ENDPOINT" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "Content-Type: application/json")
+
+          cat response.json
+          echo ""
+
+          if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
+            echo "::error::Notification cron endpoint returned HTTP ${HTTP_STATUS}"
+            exit 1
+          fi

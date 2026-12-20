@@ -1,5 +1,10 @@
+import { cache } from "react";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
+import {
+  makeBucketPathKey,
+  resolvePrivateStorageSignedUrls,
+} from "@/lib/supabase/storage-urls";
 import type {
   InboxAttachment,
   InboxConvertedRecordType,
@@ -92,12 +97,17 @@ async function fetchAttachmentsForInboxItems(
     return byItemId;
   }
 
+  const signedUrls = await resolvePrivateStorageSignedUrls(
+    rows.map((row) => ({
+      bucket: (row.storage_bucket as string) || PRIVATE_INBOX_BUCKET,
+      path: row.storage_path as string,
+    })),
+    userId
+  );
+
   for (const row of rows) {
     const bucket = (row.storage_bucket as string) || PRIVATE_INBOX_BUCKET;
     const storagePath = row.storage_path as string;
-    const { data: signed } = await supabase.storage
-      .from(bucket)
-      .createSignedUrl(storagePath, 3600);
 
     const attachment: InboxAttachment = {
       id: row.id as string,
@@ -107,7 +117,7 @@ async function fetchAttachmentsForInboxItems(
       mimeType: row.mime_type as string,
       sizeBytes: Number(row.size_bytes),
       storagePath,
-      signedUrl: signed?.signedUrl ?? null,
+      signedUrl: signedUrls.get(makeBucketPathKey(bucket, storagePath)) ?? null,
       createdAt: row.created_at as string,
     };
 
@@ -182,45 +192,37 @@ export async function getInboxDashboardSeed(
   };
 }
 
-export async function getHomeInboxSummary(
-  userId: string
-): Promise<InboxSummarySeed> {
-  if (!isSupabaseConfigured()) {
-    return {
-      unprocessedCount: 0,
-      recentItems: [],
-    };
-  }
+export const getHomeInboxSummary = cache(
+  async (userId: string): Promise<InboxSummarySeed> => {
+    if (!isSupabaseConfigured()) {
+      return {
+        unprocessedCount: 0,
+        recentItems: [],
+      };
+    }
 
-  const supabase = await createClient();
+    const supabase = await createClient();
 
-  const [countRes, recentRes] = await Promise.all([
-    supabase
+    const { data, count, error } = await supabase
       .from("inbox_items")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", userId)
-      .eq("status", "new")
-      .is("archived_at", null),
-    supabase
-      .from("inbox_items")
-      .select("*")
+      .select("*", { count: "exact" })
       .eq("user_id", userId)
       .eq("status", "new")
       .is("archived_at", null)
       .order("created_at", { ascending: false })
-      .limit(4),
-  ]);
+      .limit(4);
 
-  if (countRes.error || recentRes.error) {
+    if (error) {
+      return {
+        unprocessedCount: 0,
+        recentItems: [],
+      };
+    }
+
+    const recentRows = (data ?? []) as Array<Record<string, unknown>>;
     return {
-      unprocessedCount: 0,
-      recentItems: [],
+      unprocessedCount: count ?? recentRows.length,
+      recentItems: recentRows.map((row) => mapInboxItemRow(row)),
     };
   }
-
-  const recentRows = (recentRes.data ?? []) as Array<Record<string, unknown>>;
-  return {
-    unprocessedCount: countRes.count ?? recentRows.length,
-    recentItems: recentRows.map((row) => mapInboxItemRow(row)),
-  };
-}
+);

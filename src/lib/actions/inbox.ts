@@ -7,8 +7,9 @@ import {
   mapInboxItemRow,
   PRIVATE_INBOX_BUCKET,
 } from "@/lib/services/inbox.service";
-import { resolveUserProfileSummary } from "@/lib/services/profile.service";
+import { resolveUserProfileContext } from "@/lib/services/profile.service";
 import { createClient } from "@/lib/supabase/server";
+import { invalidateCachedStorageUrl } from "@/lib/supabase/storage-urls";
 import {
   addInboxToEndNoteSchema,
   convertInboxToLearningSchema,
@@ -263,9 +264,11 @@ export async function deleteInboxAttachmentAction(
     return { success: false, error: "Attachment not found." };
   }
 
-  await supabase.storage
-    .from((att.storage_bucket as string) || PRIVATE_INBOX_BUCKET)
-    .remove([att.storage_path as string]);
+  const targetBucket = (att.storage_bucket as string) || PRIVATE_INBOX_BUCKET;
+  const targetPath = att.storage_path as string;
+
+  await supabase.storage.from(targetBucket).remove([targetPath]);
+  invalidateCachedStorageUrl(targetBucket, targetPath, user.id);
 
   const { error: delErr } = await supabase
     .from("attachments")
@@ -463,6 +466,9 @@ export async function deleteInboxItemAction(
   if (atts && atts.length > 0) {
     const paths = atts.map((a) => a.storage_path as string);
     await supabase.storage.from(PRIVATE_INBOX_BUCKET).remove(paths);
+    for (const p of paths) {
+      invalidateCachedStorageUrl(PRIVATE_INBOX_BUCKET, p, user.id);
+    }
     await supabase
       .from("attachments")
       .delete()
@@ -529,7 +535,7 @@ export async function convertInboxToTaskAction(
     }
   }
 
-  const profile = await resolveUserProfileSummary(user);
+  const profile = await resolveUserProfileContext(user);
   const { note, persistenceReady } = await ensureDailyNoteForDate(
     user.id,
     d.scheduledDate,
@@ -811,7 +817,7 @@ export async function addInboxToEndNoteAction(
     };
   }
 
-  const profile = await resolveUserProfileSummary(user);
+  const profile = await resolveUserProfileContext(user);
   const { note, persistenceReady } = await ensureDailyNoteForDate(
     user.id,
     d.localDate,

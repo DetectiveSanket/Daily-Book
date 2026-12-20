@@ -2,19 +2,26 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, Inbox, Plus, Search } from "lucide-react";
-import { toast } from "sonner";
+import { Inbox, Plus, Search } from "lucide-react";
 import { useQuickCapture } from "@/components/inbox/quick-capture-provider";
 import { UserMenu, type WorkspaceUserSummary } from "@/components/navigation/user-menu";
+import { HeaderNotificationsPopover } from "@/components/notifications/header-notifications-popover";
 import { useGlobalSearch } from "@/components/search/global-search-provider";
 import { AppLogo } from "@/components/shared/app-logo";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { PRIMARY_NAV_ITEMS, SECONDARY_NAV_ITEMS } from "@/config/navigation";
+import type { NotificationPreferences } from "@/types/notifications";
 
 const ALL_NAV_ITEMS = [...PRIMARY_NAV_ITEMS, ...SECONDARY_NAV_ITEMS];
 
-export function WorkspaceHeader({ user }: { user: WorkspaceUserSummary }) {
+export function WorkspaceHeader({
+  user,
+  notificationPreferences,
+}: {
+  user: WorkspaceUserSummary;
+  notificationPreferences?: NotificationPreferences;
+}) {
   const pathname = usePathname();
   const { openQuickCapture, unprocessedCount } = useQuickCapture();
   const { openSearch } = useGlobalSearch();
@@ -74,18 +81,10 @@ export function WorkspaceHeader({ user }: { user: WorkspaceUserSummary }) {
           <Search className="h-4 w-4" />
         </Button>
 
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label="Notifications"
-          className="relative h-9 w-9 rounded-lg"
-          onClick={() =>
-            toast.info("No new reminders. Reminder rules will be added in Phase 3.")
-          }
-        >
-          <Bell className="h-4 w-4" />
-        </Button>
+        <HeaderNotificationsPopover
+          preferences={notificationPreferences}
+          timezone={user.timezone}
+        />
 
         <ThemeToggle />
 

@@ -71,10 +71,16 @@ export interface TasksHubCounts {
   cancelled: number;
 }
 
+export interface TaskDomainOption {
+  id: string;
+  name: string;
+}
+
 export interface TasksHubSeed {
   todayDate: string;
   timezone: string;
   persistenceReady: boolean;
   persistenceError?: string;
   items: UnifiedTaskRecord[];
+  domains: TaskDomainOption[];
 }

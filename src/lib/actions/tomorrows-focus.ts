@@ -6,7 +6,7 @@ import {
   carryForwardActivityToDate,
   ensureDailyNoteForDate,
 } from "@/lib/services/end-note.service";
-import { resolveUserProfileSummary } from "@/lib/services/profile.service";
+import { resolveUserProfileContext } from "@/lib/services/profile.service";
 import { getTomorrowsFocusSeed } from "@/lib/services/tomorrows-focus.service";
 import { createClient } from "@/lib/supabase/server";
 import { addDaysToIsoDate, getLocalDateInTimezone } from "@/lib/utils/date";
@@ -80,7 +80,7 @@ export async function getTomorrowsFocusSeedAction(
   selectedDate: string
 ): Promise<TomorrowsFocusActionResult<TomorrowsFocusSeed>> {
   const user = await requireAuthenticatedUser("/login");
-  const profile = await resolveUserProfileSummary(user);
+  const profile = await resolveUserProfileContext(user);
   const todayDate = getLocalDateInTimezone(profile.timezone);
   const defaultTomorrowDate = addDaysToIsoDate(todayDate, 1);
 
@@ -107,7 +107,7 @@ export async function saveTomorrowIntentionAction(
     };
   }
 
-  const profile = await resolveUserProfileSummary(user);
+  const profile = await resolveUserProfileContext(user);
   const { note, persistenceReady } = await ensureDailyNoteForDate(
     user.id,
     parsed.data.targetDate,
@@ -162,7 +162,7 @@ export async function createTomorrowTaskAction(
     }
   }
 
-  const profile = await resolveUserProfileSummary(user);
+  const profile = await resolveUserProfileContext(user);
   const { note, persistenceReady } = await ensureDailyNoteForDate(
     user.id,
     d.targetDate,
@@ -326,7 +326,7 @@ export async function assignExistingTaskToDateAction(
     }
   }
 
-  const profile = await resolveUserProfileSummary(user);
+  const profile = await resolveUserProfileContext(user);
   const { note, persistenceReady } = await ensureDailyNoteForDate(
     user.id,
     d.targetDate,
@@ -525,7 +525,7 @@ export async function rescheduleTomorrowActivityAction(input: {
 
   const { activityId, newDate } = parsed.data;
   const supabase = await createClient();
-  const profile = await resolveUserProfileSummary(user);
+  const profile = await resolveUserProfileContext(user);
 
   const { data: act, error: actErr } = await supabase
     .from("daily_activities")
@@ -644,7 +644,7 @@ export async function carryForwardToTomorrowAction(input: {
     };
   }
 
-  const profile = await resolveUserProfileSummary(user);
+  const profile = await resolveUserProfileContext(user);
   let movedCount = 0;
   let skippedCount = 0;
 

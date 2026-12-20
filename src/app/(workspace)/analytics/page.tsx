@@ -5,7 +5,7 @@ import { AnalyticsDashboard } from "@/components/analytics/analytics-dashboard";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getAnalyticsDashboardSeed } from "@/lib/services/analytics.service";
 import { requireAuthenticatedUser } from "@/lib/services/auth.service";
-import { resolveUserProfileSummary } from "@/lib/services/profile.service";
+import { resolveUserProfileContext } from "@/lib/services/profile.service";
 import { getLocalDateInTimezone } from "@/lib/utils/date";
 
 export const metadata: Metadata = {
@@ -19,8 +19,10 @@ async function AnalyticsContent({
 }) {
   await connection();
   const user = await requireAuthenticatedUser("/login");
-  const profile = await resolveUserProfileSummary(user);
-  const params = await searchParams;
+  const [profile, params] = await Promise.all([
+    resolveUserProfileContext(user),
+    searchParams,
+  ]);
   const todayDate = getLocalDateInTimezone(profile.timezone);
 
   const seed = await getAnalyticsDashboardSeed(

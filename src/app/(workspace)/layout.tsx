@@ -4,6 +4,7 @@ import { WorkspaceShell } from "@/components/layout/workspace-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAuthenticatedUser } from "@/lib/services/auth.service";
 import { getHomeInboxSummary } from "@/lib/services/inbox.service";
+import { getUserNotificationPreferences } from "@/lib/services/notifications.service";
 import { resolveUserProfileSummary } from "@/lib/services/profile.service";
 
 async function AuthenticatedWorkspace({
@@ -13,9 +14,10 @@ async function AuthenticatedWorkspace({
 }) {
   await connection();
   const user = await requireAuthenticatedUser("/login");
-  const [summary, inboxSummary] = await Promise.all([
+  const [summary, inboxSummary, notificationPreferences] = await Promise.all([
     resolveUserProfileSummary(user),
     getHomeInboxSummary(user.id),
+    getUserNotificationPreferences(user),
   ]);
 
   const userSummary = {
@@ -29,6 +31,7 @@ async function AuthenticatedWorkspace({
     <WorkspaceShell
       user={userSummary}
       initialUnprocessedCount={inboxSummary.unprocessedCount}
+      notificationPreferences={notificationPreferences}
     >
       {children}
     </WorkspaceShell>

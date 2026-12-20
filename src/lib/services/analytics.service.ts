@@ -69,8 +69,9 @@ export async function getAnalyticsDashboardSeed(
 
   const supabase = await createClient();
 
-  // Pad by 1 day on prevFrom for UTC timestamp queries so timezone offsets never clip boundary events
+  // Pad by 1 day on prevFrom and +2 days on range.to for UTC timestamp queries so timezone offsets never clip boundary events
   const paddedStartIso = `${addDaysToIsoDate(range.prevFrom, -1)}T00:00:00.000Z`;
+  const paddedEndIso = `${addDaysToIsoDate(range.to, 2)}T00:00:00.000Z`;
   const targetYear = Number.parseInt(range.to.slice(0, 4), 10);
 
   const [
@@ -102,7 +103,8 @@ export async function getAnalyticsDashboardSeed(
       .from("task_history")
       .select("id, task_id, event_type, from_date, to_date, reason, created_at")
       .eq("user_id", userId)
-      .gte("created_at", paddedStartIso),
+      .gte("created_at", paddedStartIso)
+      .lte("created_at", paddedEndIso),
 
     supabase
       .from("daily_notes")
@@ -150,7 +152,8 @@ export async function getAnalyticsDashboardSeed(
       .from("learning_references")
       .select("id, learning_item_id, reference_type, created_at")
       .eq("user_id", userId)
-      .gte("created_at", paddedStartIso),
+      .gte("created_at", paddedStartIso)
+      .lte("created_at", paddedEndIso),
 
     supabase
       .from("milestones")
@@ -192,7 +195,10 @@ export async function getAnalyticsDashboardSeed(
         "id, title, suggested_type, status, converted_record_type, processed_at, created_at"
       )
       .eq("user_id", userId)
-      .is("archived_at", null),
+      .is("archived_at", null)
+      .or(
+        `status.eq.new,created_at.gte.${paddedStartIso},processed_at.gte.${paddedStartIso}`
+      ),
   ]);
 
   const coreErrors = [

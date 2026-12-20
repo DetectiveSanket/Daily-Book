@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -22,19 +23,6 @@ import {
   TrendingUp,
 } from "lucide-react";
 import {
-  ActivityHeatmapGrid,
-  CompletionTrendChart,
-  DayRatingTrendChart,
-  DomainProgressChart,
-  LearningActivityChart,
-  PillarRadarChart,
-  PlannedVsActualChart,
-  StatusDonutChart,
-  TimePeriodChart,
-  WeekdayProductivityChart,
-  WeeklyConsistencyChart,
-} from "@/components/analytics/analytics-charts";
-import {
   AnalyticsInspectDialog,
   AnalyticsKpiCard,
   AnalyticsSectionHeader,
@@ -42,6 +30,88 @@ import {
   ChartEmptyState,
   type InspectModalState,
 } from "@/components/analytics/analytics-primitives";
+
+const chartLoadingFallback = () => (
+  <div className="h-60 w-full animate-pulse rounded-lg bg-muted/60" />
+);
+
+const ActivityHeatmapGrid = dynamic(
+  () =>
+    import("@/components/analytics/analytics-charts").then(
+      (mod) => mod.ActivityHeatmapGrid
+    ),
+  { ssr: false, loading: chartLoadingFallback }
+);
+const CompletionTrendChart = dynamic(
+  () =>
+    import("@/components/analytics/analytics-charts").then(
+      (mod) => mod.CompletionTrendChart
+    ),
+  { ssr: false, loading: chartLoadingFallback }
+);
+const DayRatingTrendChart = dynamic(
+  () =>
+    import("@/components/analytics/analytics-charts").then(
+      (mod) => mod.DayRatingTrendChart
+    ),
+  { ssr: false, loading: chartLoadingFallback }
+);
+const DomainProgressChart = dynamic(
+  () =>
+    import("@/components/analytics/analytics-charts").then(
+      (mod) => mod.DomainProgressChart
+    ),
+  { ssr: false, loading: chartLoadingFallback }
+);
+const LearningActivityChart = dynamic(
+  () =>
+    import("@/components/analytics/analytics-charts").then(
+      (mod) => mod.LearningActivityChart
+    ),
+  { ssr: false, loading: chartLoadingFallback }
+);
+const PillarRadarChart = dynamic(
+  () =>
+    import("@/components/analytics/analytics-charts").then(
+      (mod) => mod.PillarRadarChart
+    ),
+  { ssr: false, loading: chartLoadingFallback }
+);
+const PlannedVsActualChart = dynamic(
+  () =>
+    import("@/components/analytics/analytics-charts").then(
+      (mod) => mod.PlannedVsActualChart
+    ),
+  { ssr: false, loading: chartLoadingFallback }
+);
+const StatusDonutChart = dynamic(
+  () =>
+    import("@/components/analytics/analytics-charts").then(
+      (mod) => mod.StatusDonutChart
+    ),
+  { ssr: false, loading: chartLoadingFallback }
+);
+const TimePeriodChart = dynamic(
+  () =>
+    import("@/components/analytics/analytics-charts").then(
+      (mod) => mod.TimePeriodChart
+    ),
+  { ssr: false, loading: chartLoadingFallback }
+);
+const WeekdayProductivityChart = dynamic(
+  () =>
+    import("@/components/analytics/analytics-charts").then(
+      (mod) => mod.WeekdayProductivityChart
+    ),
+  { ssr: false, loading: chartLoadingFallback }
+);
+const WeeklyConsistencyChart = dynamic(
+  () =>
+    import("@/components/analytics/analytics-charts").then(
+      (mod) => mod.WeeklyConsistencyChart
+    ),
+  { ssr: false, loading: chartLoadingFallback }
+);
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

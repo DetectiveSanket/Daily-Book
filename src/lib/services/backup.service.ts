@@ -35,7 +35,30 @@ import {
 } from "@/types/backup";
 
 const PAGE_SIZE = 1000;
+const TABLE_FETCH_CONCURRENCY = 5;
+const ATTACHMENT_DOWNLOAD_CONCURRENCY = 4;
 const UNCOMPRESSED_MIME_PREFIXES = ["image/", "application/pdf", "video/", "audio/"];
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+
+  async function runWorker() {
+    while (cursor < items.length) {
+      const idx = cursor;
+      cursor += 1;
+      results[idx] = await worker(items[idx], idx);
+    }
+  }
+
+  const workerCount = Math.min(Math.max(1, concurrency), items.length);
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+  return results;
+}
 
 function getUserColumn(table: BackupTableName): "id" | "user_id" {
   return table === "profiles" ? "id" : "user_id";
@@ -112,7 +135,8 @@ async function recordLastSuccessfulExport(
 
 export async function generateCompleteBackup(
   user: User,
-  modules: readonly BackupModuleKey[] = BACKUP_MODULE_KEYS
+  modules: readonly BackupModuleKey[] = BACKUP_MODULE_KEYS,
+  options?: { recordTimestamp?: boolean }
 ): Promise<CompleteBackupPayload> {
   const supabase = await createClient();
   const tables = getTablesForModules(modules);
@@ -123,8 +147,16 @@ export async function generateCompleteBackup(
   const warnings: string[] = [];
   let incomplete = false;
 
-  for (const table of tables) {
-    const { rows, error } = await fetchAllUserRows(supabase, table, user.id);
+  const tableResults = await mapWithConcurrency(
+    tables,
+    TABLE_FETCH_CONCURRENCY,
+    async (table) => ({
+      table,
+      ...(await fetchAllUserRows(supabase, table, user.id)),
+    })
+  );
+
+  for (const { table, rows, error } of tableResults) {
     if (error) {
       if (
         table === "tool_vault_items" &&
@@ -165,7 +197,7 @@ export async function generateCompleteBackup(
     }
   }
 
-  if (!incomplete) {
+  if (!incomplete && (options?.recordTimestamp ?? true)) {
     await recordLastSuccessfulExport(supabase, exportedAt);
   }
 
@@ -211,8 +243,14 @@ export async function generateCsvExport(
             : ["milestones", "domains", "categories"];
 
   const context: Record<string, BackupRecord[]> = {};
-  for (const table of tablesNeeded) {
-    const { rows, error } = await fetchAllUserRows(supabase, table, user.id);
+  const csvResults = await Promise.all(
+    tablesNeeded.map(async (table) => ({
+      table,
+      ...(await fetchAllUserRows(supabase, table, user.id)),
+    }))
+  );
+
+  for (const { table, rows, error } of csvResults) {
     if (error) {
       incomplete = true;
       warnings.push(`Failed to export ${table}: ${error}`);
@@ -248,7 +286,9 @@ export async function generateZipBackup(
   meta: CompleteBackupPayload["meta"];
 }> {
   const supabase = await createClient();
-  const payload = await generateCompleteBackup(user, modules);
+  const payload = await generateCompleteBackup(user, modules, {
+    recordTimestamp: false,
+  });
   const entries: ZipEntryInput[] = [];
   const dateSlug = payload.meta.exportedAt.slice(0, 10);
 
@@ -288,59 +328,84 @@ export async function generateZipBackup(
 
     const manifestItems: Array<Record<string, unknown>> = [];
 
-    for (const row of attachmentRows) {
-      const id = typeof row.id === "string" ? row.id : "unknown";
-      const fileName =
-        typeof row.file_name === "string" ? row.file_name : `${id}.bin`;
-      const bucket =
-        typeof row.storage_bucket === "string"
-          ? row.storage_bucket
-          : PRIVATE_AVATAR_BUCKET;
-      const storagePath =
-        typeof row.storage_path === "string" ? row.storage_path : "";
-      const mimeType =
-        typeof row.mime_type === "string"
-          ? row.mime_type
-          : "application/octet-stream";
+    const downloadedAttachments = await mapWithConcurrency(
+      attachmentRows,
+      ATTACHMENT_DOWNLOAD_CONCURRENCY,
+      async (row) => {
+        const id = typeof row.id === "string" ? row.id : "unknown";
+        const fileName =
+          typeof row.file_name === "string" ? row.file_name : `${id}.bin`;
+        const bucket =
+          typeof row.storage_bucket === "string"
+            ? row.storage_bucket
+            : PRIVATE_AVATAR_BUCKET;
+        const storagePath =
+          typeof row.storage_path === "string" ? row.storage_path : "";
+        const mimeType =
+          typeof row.mime_type === "string"
+            ? row.mime_type
+            : "application/octet-stream";
 
-      if (!storagePath.startsWith(`${user.id}/`)) {
-        const reason = "Skipped attachment outside authenticated user's storage folder.";
-        failures.push({ id, fileName, storagePath, reason });
-        continue;
+        if (!storagePath.startsWith(`${user.id}/`)) {
+          return {
+            ok: false as const,
+            failure: {
+              id,
+              fileName,
+              storagePath,
+              reason:
+                "Skipped attachment outside authenticated user's storage folder.",
+            },
+          };
+        }
+
+        const { data: blob, error } = await supabase.storage
+          .from(bucket)
+          .download(storagePath);
+
+        if (error || !blob) {
+          return {
+            ok: false as const,
+            failure: {
+              id,
+              fileName,
+              storagePath,
+              reason: error?.message ?? "File not found in storage.",
+            },
+          };
+        }
+
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        const zipPath = `attachments/${id}_${sanitizeFilenameSegment(fileName)}`;
+
+        return {
+          ok: true as const,
+          entry: {
+            name: zipPath,
+            data: bytes,
+            compress: isCompressibleMime(mimeType),
+          },
+          manifest: {
+            id,
+            owner_record_type: row.owner_record_type,
+            owner_record_id: row.owner_record_id,
+            file_name: fileName,
+            mime_type: mimeType,
+            size_bytes: row.size_bytes,
+            zip_path: zipPath,
+          },
+        };
       }
+    );
 
-      const { data: blob, error } = await supabase.storage
-        .from(bucket)
-        .download(storagePath);
-
-      if (error || !blob) {
-        failures.push({
-          id,
-          fileName,
-          storagePath,
-          reason: error?.message ?? "File not found in storage.",
-        });
-        continue;
+    for (const item of downloadedAttachments) {
+      if (!item.ok) {
+        failures.push(item.failure);
+      } else {
+        entries.push(item.entry);
+        manifestItems.push(item.manifest);
+        included += 1;
       }
-
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      const zipPath = `attachments/${id}_${sanitizeFilenameSegment(fileName)}`;
-      entries.push({
-        name: zipPath,
-        data: bytes,
-        compress: isCompressibleMime(mimeType),
-      });
-      included += 1;
-
-      manifestItems.push({
-        id,
-        owner_record_type: row.owner_record_type,
-        owner_record_id: row.owner_record_id,
-        file_name: fileName,
-        mime_type: mimeType,
-        size_bytes: row.size_bytes,
-        zip_path: zipPath,
-      });
     }
 
     // Also export user's private avatar if stored in personal-growth-private
@@ -422,8 +487,16 @@ async function fetchExistingLookup(
 ): Promise<ExistingDataLookup> {
   const lookup: ExistingDataLookup = {};
 
-  for (const table of tables) {
-    const { rows, error } = await fetchAllUserRows(supabase, table, userId);
+  const tableResults = await mapWithConcurrency(
+    tables,
+    TABLE_FETCH_CONCURRENCY,
+    async (table) => ({
+      table,
+      ...(await fetchAllUserRows(supabase, table, userId)),
+    })
+  );
+
+  for (const { table, rows, error } of tableResults) {
     if (!error) {
       lookup[table] = buildExistingTableIndex(table, rows);
     } else {

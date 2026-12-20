@@ -1,5 +1,6 @@
 import { format, subDays } from "date-fns";
 import { isSupabaseConfigured } from "@/lib/env";
+import { getCurrentUser } from "@/lib/services/auth.service";
 import { generateRecurringOccurrencesForUser } from "@/lib/services/recurrence.service";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -160,30 +161,10 @@ function buildMockUnifiedTasks(todayStr: string): UnifiedTaskRecord[] {
   ];
 }
 
-export async function getTasksHubSeed(
-  userId: string,
-  todayDate: string,
-  timezone: string
-): Promise<TasksHubSeed> {
-  if (!isSupabaseConfigured()) {
-    return {
-      todayDate,
-      timezone,
-      persistenceReady: false,
-      persistenceError: "Supabase environment variables are not configured.",
-      items: buildMockUnifiedTasks(todayDate),
-    };
-  }
-
-  await generateRecurringOccurrencesForUser({
-    userId,
-    todayDate,
-    targetDate: todayDate,
-    timezone,
-  });
-
-  const supabase = await createClient();
-
+async function fetchAllCanonicalTasks(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string
+): Promise<{ rows: RawCanonicalTaskRow[]; error: string | null }> {
   const allTasks: RawCanonicalTaskRow[] = [];
   let taskFrom = 0;
   while (true) {
@@ -198,13 +179,7 @@ export async function getTasksHubSeed(
       .range(taskFrom, taskFrom + PAGE_SIZE - 1);
 
     if (error) {
-      return {
-        todayDate,
-        timezone,
-        persistenceReady: false,
-        persistenceError: error.message,
-        items: [],
-      };
+      return { rows: [], error: error.message };
     }
 
     const batch = (data ?? []) as RawCanonicalTaskRow[];
@@ -212,7 +187,13 @@ export async function getTasksHubSeed(
     if (batch.length < PAGE_SIZE) break;
     taskFrom += PAGE_SIZE;
   }
+  return { rows: allTasks, error: null };
+}
 
+async function fetchAllDailyActivities(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string
+): Promise<{ rows: RawDailyActivityRow[]; error: string | null }> {
   const allActivities: RawDailyActivityRow[] = [];
   let actFrom = 0;
   while (true) {
@@ -228,13 +209,7 @@ export async function getTasksHubSeed(
       .range(actFrom, actFrom + PAGE_SIZE - 1);
 
     if (error) {
-      return {
-        todayDate,
-        timezone,
-        persistenceReady: false,
-        persistenceError: error.message,
-        items: [],
-      };
+      return { rows: [], error: error.message };
     }
 
     const batch = (data ?? []) as RawDailyActivityRow[];
@@ -242,21 +217,66 @@ export async function getTasksHubSeed(
     if (batch.length < PAGE_SIZE) break;
     actFrom += PAGE_SIZE;
   }
+  return { rows: allActivities, error: null };
+}
 
-  const [learningRes, domainsRes, authRes] = await Promise.all([
-    supabase
-      .from("learning_items")
-      .select("*")
-      .eq("user_id", userId)
-      .is("archived_at", null)
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("domains")
-      .select("id, name")
-      .eq("user_id", userId)
-      .is("archived_at", null),
-    supabase.auth.getUser(),
-  ]);
+export async function getTasksHubSeed(
+  userId: string,
+  todayDate: string,
+  timezone: string
+): Promise<TasksHubSeed> {
+  if (!isSupabaseConfigured()) {
+    return {
+      todayDate,
+      timezone,
+      persistenceReady: false,
+      persistenceError: "Supabase environment variables are not configured.",
+      items: buildMockUnifiedTasks(todayDate),
+      domains: [],
+    };
+  }
+
+  await generateRecurringOccurrencesForUser({
+    userId,
+    todayDate,
+    targetDate: todayDate,
+    timezone,
+  });
+
+  const supabase = await createClient();
+
+  // Execute tasks, daily_activities, scoped learning_items (excluding heavy
+  // `personal_notes`), and domains concurrently instead of 3 serial waterfalls.
+  const [tasksRes, activitiesRes, learningRes, domainsRes, currentUser] =
+    await Promise.all([
+      fetchAllCanonicalTasks(supabase, userId),
+      fetchAllDailyActivities(supabase, userId),
+      supabase
+        .from("learning_items")
+        .select(
+          "id, domain_id, title, description, priority, status, start_date, target_date, completed_at, created_at, updated_at"
+        )
+        .eq("user_id", userId)
+        .is("archived_at", null)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("domains")
+        .select("id, name")
+        .eq("user_id", userId)
+        .is("archived_at", null),
+      getCurrentUser(),
+    ]);
+
+  if (tasksRes.error || activitiesRes.error) {
+    return {
+      todayDate,
+      timezone,
+      persistenceReady: false,
+      persistenceError: tasksRes.error ?? activitiesRes.error ?? undefined,
+      items: [],
+      domains: [],
+    };
+  }
 
   const learningItems = learningRes.error
     ? []
@@ -265,12 +285,12 @@ export async function getTasksHubSeed(
     ? []
     : ((domainsRes.data ?? []) as Array<{ id: string; name: string }>);
   const statusOverrides = parseTaskStatusOverrides(
-    authRes.data.user?.user_metadata?.task_status_overrides
+    currentUser?.user_metadata?.task_status_overrides
   );
 
   const items = buildUnifiedTasksList({
-    tasks: allTasks,
-    activities: allActivities,
+    tasks: tasksRes.rows,
+    activities: activitiesRes.rows,
     learningItems,
     domains,
     statusOverrides,
@@ -281,5 +301,6 @@ export async function getTasksHubSeed(
     timezone,
     persistenceReady: true,
     items,
+    domains,
   };
 }

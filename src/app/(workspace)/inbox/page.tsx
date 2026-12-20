@@ -5,7 +5,7 @@ import { InboxDashboard } from "@/components/inbox/inbox-dashboard";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAuthenticatedUser } from "@/lib/services/auth.service";
 import { getInboxDashboardSeed } from "@/lib/services/inbox.service";
-import { ensureProfileForUser } from "@/lib/services/profile.service";
+import { resolveUserProfileContext } from "@/lib/services/profile.service";
 import { getLocalDateInTimezone } from "@/lib/utils/date";
 
 export const metadata: Metadata = {
@@ -19,10 +19,11 @@ async function InboxContent({
 }) {
   await connection();
   const user = await requireAuthenticatedUser("/login");
-  const profile = await ensureProfileForUser(user);
-  const params = await searchParams;
-  const timezone = profile?.timezone ?? "Asia/Kolkata";
-  const todayDate = getLocalDateInTimezone(timezone);
+  const [profile, params] = await Promise.all([
+    resolveUserProfileContext(user),
+    searchParams,
+  ]);
+  const todayDate = getLocalDateInTimezone(profile.timezone);
 
   const seed = await getInboxDashboardSeed(user.id, todayDate);
 

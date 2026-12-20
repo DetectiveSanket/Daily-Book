@@ -50,12 +50,20 @@ import {
   INBOX_TYPE_MAP,
   INBOX_TYPE_OPTIONS,
 } from "./inbox-constants";
-import {
-  InboxConvertDialog,
-  type InboxConvertMode,
-} from "./inbox-convert-dialog";
-import { InboxItemEditDialog } from "./inbox-item-edit-dialog";
+import dynamic from "next/dynamic";
+import type { InboxConvertMode } from "./inbox-convert-dialog";
 import { useQuickCapture } from "./quick-capture-provider";
+
+const InboxConvertDialog = dynamic(
+  () =>
+    import("./inbox-convert-dialog").then((mod) => mod.InboxConvertDialog),
+  { ssr: false }
+);
+const InboxItemEditDialog = dynamic(
+  () =>
+    import("./inbox-item-edit-dialog").then((mod) => mod.InboxItemEditDialog),
+  { ssr: false }
+);
 
 type InboxViewTab = "unprocessed" | "all" | "recent" | "by_type" | "archived";
 type DateFilter = "all" | "today" | "7d" | "30d";
@@ -853,32 +861,32 @@ export function InboxDashboard({
       )}
 
       {/* Edit Dialog */}
-      <InboxItemEditDialog
-        key={editingItem?.id ?? "edit-closed"}
-        item={editingItem}
-        open={Boolean(editingItem)}
-        onOpenChange={(open) => {
-          if (!open) setEditingItem(null);
-        }}
-        onUpdated={replaceItem}
-      />
+      {editingItem && (
+        <InboxItemEditDialog
+          key={editingItem.id}
+          item={editingItem}
+          open={Boolean(editingItem)}
+          onOpenChange={(open) => {
+            if (!open) setEditingItem(null);
+          }}
+          onUpdated={replaceItem}
+        />
+      )}
 
       {/* Convert Dialog */}
-      <InboxConvertDialog
-        key={
-          convertState.item && convertState.mode
-            ? `${convertState.item.id}-${convertState.mode}`
-            : "convert-closed"
-        }
-        item={convertState.item}
-        mode={convertState.mode}
-        todayDate={seed.todayDate}
-        domains={seed.domains}
-        onOpenChange={(open) => {
-          if (!open) setConvertState({ item: null, mode: null });
-        }}
-        onConverted={replaceItem}
-      />
+      {convertState.item && convertState.mode && (
+        <InboxConvertDialog
+          key={`${convertState.item.id}-${convertState.mode}`}
+          item={convertState.item}
+          mode={convertState.mode}
+          todayDate={seed.todayDate}
+          domains={seed.domains}
+          onOpenChange={(open) => {
+            if (!open) setConvertState({ item: null, mode: null });
+          }}
+          onConverted={replaceItem}
+        />
+      )}
     </div>
   );
 }

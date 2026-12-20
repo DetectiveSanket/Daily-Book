@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { TasksHubDashboard } from "@/components/tasks/tasks-hub-dashboard";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAuthenticatedUser } from "@/lib/services/auth.service";
-import { resolveUserProfileSummary } from "@/lib/services/profile.service";
+import { resolveUserProfileContext } from "@/lib/services/profile.service";
 import { getTasksHubSeed } from "@/lib/services/tasks.service";
 import { getLocalDateInTimezone } from "@/lib/utils/date";
 import { isValidTaskHubTab } from "@/lib/utils/tasks-hub";
@@ -20,8 +20,10 @@ async function TasksContent({
 }) {
   await connection();
   const user = await requireAuthenticatedUser("/login");
-  const profile = await resolveUserProfileSummary(user);
-  const params = await searchParams;
+  const [profile, params] = await Promise.all([
+    resolveUserProfileContext(user),
+    searchParams,
+  ]);
 
   const todayDate = getLocalDateInTimezone(profile.timezone);
   const initialTab = isValidTaskHubTab(params.tab) ? params.tab : "completed";

@@ -5,7 +5,9 @@ import { getSupabaseEnv, isSupabaseConfigured } from "@/lib/env";
 const AUTH_ROUTES = new Set(["/login", "/signup", "/forgot-password"]);
 const PROTECTED_PREFIXES = [
   "/home",
+  "/tasks",
   "/end-note",
+  "/tomorrows-focus",
   "/learning",
   "/inbox",
   "/milestones",
@@ -21,6 +23,19 @@ function isProtectedPath(pathname: string): boolean {
   );
 }
 
+function isRouterPrefetchRequest(request: NextRequest): boolean {
+  return (
+    request.headers.get("next-router-prefetch") === "1" ||
+    request.headers.get("purpose") === "prefetch"
+  );
+}
+
+function hasSupabaseAuthCookie(request: NextRequest): boolean {
+  return request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token"));
+}
+
 /**
  * Refreshes the Supabase auth session on every request and enforces
  * route protection for authenticated workspace vs. auth pages.
@@ -31,6 +46,22 @@ export async function updateSession(request: NextRequest) {
   });
 
   if (!isSupabaseConfigured()) {
+    return supabaseResponse;
+  }
+
+  const { pathname } = request.nextUrl;
+
+  // Fast-path background Next.js `<Link>` App-Shell prefetches when a session
+  // cookie is already present: avoids ~10 parallel Supabase Auth calls &
+  // concurrent refresh-token races when sidebar links enter the viewport.
+  // Actual navigations and dynamic server renders always run full verification.
+  if (isRouterPrefetchRequest(request) && hasSupabaseAuthCookie(request)) {
+    if (AUTH_ROUTES.has(pathname)) {
+      const homeUrl = request.nextUrl.clone();
+      homeUrl.pathname = "/home";
+      homeUrl.search = "";
+      return NextResponse.redirect(homeUrl);
+    }
     return supabaseResponse;
   }
 
@@ -64,12 +95,14 @@ export async function updateSession(request: NextRequest) {
   const { data, error } = await supabase.auth.getClaims();
   const isAuthenticated = !error && Boolean(data?.claims?.sub);
 
-  const { pathname } = request.nextUrl;
-
   if (!isAuthenticated && isProtectedPath(pathname)) {
     const loginUrl = request.nextUrl.clone();
+    const fullTarget = request.nextUrl.search
+      ? `${pathname}${request.nextUrl.search}`
+      : pathname;
     loginUrl.pathname = "/login";
-    loginUrl.searchParams.set("next", pathname);
+    loginUrl.search = "";
+    loginUrl.searchParams.set("next", fullTarget);
     return NextResponse.redirect(loginUrl);
   }
 

@@ -1,8 +1,9 @@
 "use client";
 
-import { Check, Circle, Clock } from "lucide-react";
+import { CalendarArrowUp, Check, Circle, Clock } from "lucide-react";
 import { TaskStatusDropdown } from "@/components/shared/task-status-dropdown";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type {
   DashboardTask,
@@ -20,10 +21,12 @@ export function TaskCard({
   task,
   onToggleComplete,
   onStatusChange,
+  onMoveClick,
 }: {
   task: DashboardTask;
   onToggleComplete: (taskId: string) => void;
   onStatusChange: (taskId: string, status: DashboardTaskStatus) => void;
+  onMoveClick?: (task: DashboardTask) => void;
 }) {
   const isCompleted = task.status === "completed";
 
@@ -81,21 +84,37 @@ export function TaskCard({
           <p className="text-xs text-muted-foreground">{task.description}</p>
         )}
 
-        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-          <Badge
-            variant="outline"
-            className={cn("text-[11px] capitalize", PRIORITY_STYLE[task.priority])}
-          >
-            {task.priority}
-          </Badge>
-          <Badge variant="outline" className="text-[11px] font-normal">
-            {task.category}
-          </Badge>
-          {task.status === "pending" && (
-            <span className="inline-flex items-center gap-1 text-[11px] text-warning">
-              <Clock className="h-3 w-3" />
-              Needs attention
-            </span>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge
+              variant="outline"
+              className={cn("text-[11px] capitalize", PRIORITY_STYLE[task.priority])}
+            >
+              {task.priority}
+            </Badge>
+            <Badge variant="outline" className="text-[11px] font-normal">
+              {task.category}
+            </Badge>
+            {task.status === "pending" && (
+              <span className="inline-flex items-center gap-1 text-[11px] text-warning">
+                <Clock className="h-3 w-3" />
+                Needs attention
+              </span>
+            )}
+          </div>
+
+          {onMoveClick && !isCompleted && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              title="Move to Tomorrow's Focus, Learning, Milestone, Inbox, or another date"
+              onClick={() => onMoveClick(task)}
+              className="h-7 gap-1 px-2 text-xs text-primary hover:bg-primary/10 hover:text-primary"
+            >
+              <CalendarArrowUp className="h-3.5 w-3.5" />
+              <span>Move / Route</span>
+            </Button>
           )}
         </div>
       </div>

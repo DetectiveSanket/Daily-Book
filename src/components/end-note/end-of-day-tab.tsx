@@ -139,7 +139,10 @@ export function EndOfDayTab({
   ) => void;
   onDeleteActivity: (activityId: string) => void;
   onPostponeClick: (activity: DailyActivityRecord) => void;
-  onQuickPostponeTomorrow: (activity: DailyActivityRecord) => void;
+  onQuickPostponeTomorrow: (
+    activity: DailyActivityRecord,
+    pinAsFocus?: boolean
+  ) => void;
   onHistoryClick?: (activity: DailyActivityRecord) => void;
   onUploadAttachment: (file: File) => Promise<void>;
   onDeleteAttachment: (attachmentId: string) => Promise<void>;
@@ -409,8 +412,8 @@ export function EndOfDayTab({
                   Pending Activities ({pendingActivities.length})
                 </p>
                 <span className="text-[11px] text-muted-foreground">
-                  Remaining pending tasks auto-carry forward to tomorrow on
-                  review
+                  Move stalled tasks to Learning, Milestone, On Hold, or a later
+                  date to stop daily carry-forward
                 </span>
               </div>
               <div className="space-y-2">
@@ -430,13 +433,13 @@ export function EndOfDayTab({
                         {item.title}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1.5 pl-7 sm:pl-0">
+                    <div className="flex flex-wrap items-center gap-1.5 pl-7 sm:pl-0">
                       <Button
                         type="button"
                         size="xs"
                         variant="outline"
                         disabled={isMutating}
-                        onClick={() => onQuickPostponeTomorrow(item)}
+                        onClick={() => onQuickPostponeTomorrow(item, false)}
                         className="gap-1"
                       >
                         <CalendarArrowUp className="h-3 w-3" />
@@ -445,11 +448,24 @@ export function EndOfDayTab({
                       <Button
                         type="button"
                         size="xs"
+                        variant="outline"
+                        disabled={isMutating}
+                        onClick={() => onQuickPostponeTomorrow(item, true)}
+                        className="gap-1 border-primary/35 text-primary hover:bg-primary/10"
+                        title="Move to tomorrow and pin in your Top 3 Focus Priorities"
+                      >
+                        <Target className="h-3 w-3" />
+                        Tomorrow&apos;s Focus
+                      </Button>
+                      <Button
+                        type="button"
+                        size="xs"
                         variant="ghost"
                         disabled={isMutating}
                         onClick={() => onPostponeClick(item)}
+                        className="text-primary hover:bg-primary/10 hover:text-primary"
                       >
-                        Pick date
+                        Move / Route...
                       </Button>
                     </div>
                   </div>
@@ -856,9 +872,11 @@ export function EndOfDayTab({
               Prepare Tomorrow&apos;s Focus
             </CardTitle>
             <CardDescription>
-              Choose which pending tasks to carry forward to{" "}
+              Pin your highest-priority pending tasks into Tomorrow&apos;s Top 3
+              Priorities (
               <span className="font-medium text-foreground">{nextDayDate}</span>
-              . Unfinished tasks are only moved when you confirm.
+              ), or move stalled / multi-day tasks to Learning, a Milestone,
+              Inbox, On Hold, or 5–10 days out.
             </CardDescription>
           </div>
           <Link
@@ -893,17 +911,30 @@ export function EndOfDayTab({
                         Priority: {act.priority}
                       </p>
                     </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={isMutating}
-                      onClick={() => onQuickPostponeTomorrow(act)}
-                      className="h-7 gap-1.5 text-xs shrink-0"
-                    >
-                      <CalendarArrowUp className="h-3.5 w-3.5 text-primary" />
-                      Move to Tomorrow&apos;s Focus
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={isMutating}
+                        onClick={() => onQuickPostponeTomorrow(act, true)}
+                        className="h-7 gap-1.5 border-primary/35 text-xs text-primary hover:bg-primary/10"
+                      >
+                        <Target className="h-3.5 w-3.5 text-primary" />
+                        Pin to Tomorrow&apos;s Focus
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={isMutating}
+                        onClick={() => onPostponeClick(act)}
+                        className="h-7 gap-1 text-xs text-muted-foreground hover:text-foreground"
+                      >
+                        <CalendarArrowUp className="h-3.5 w-3.5" />
+                        Move / Route...
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>

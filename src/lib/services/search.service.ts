@@ -1,4 +1,5 @@
 import { isSupabaseConfigured } from "@/lib/env";
+import { getCurrentUser } from "@/lib/services/auth.service";
 import {
   isMissingToolVaultTableError,
   parseFallbackVaultItems,
@@ -469,9 +470,7 @@ async function searchLearningModule(
   let vaultTotal = 0;
 
   if (vaultRes.error && isMissingToolVaultTableError(vaultRes.error)) {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const user = await getCurrentUser();
     const qLower = rawQuery.trim().toLowerCase();
     const matched = parseFallbackVaultItems(
       user?.user_metadata?.tool_vault_fallback,
@@ -714,9 +713,332 @@ async function searchMilestonesModule(
   };
 }
 
+interface RpcTableSlice<T> {
+  rows?: T[];
+  count?: number;
+}
+
+interface SearchWorkspaceRpcPayload {
+  tasks?: RpcTableSlice<TaskSearchRow>;
+  daily_activities?: RpcTableSlice<DailyActivitySearchRow>;
+  daily_notes?: RpcTableSlice<DailyNoteSearchRow>;
+  learning_items?: RpcTableSlice<LearningItemSearchRow>;
+  learning_journal_entries?: RpcTableSlice<LearningJournalSearchRow>;
+  tool_vault_items?: RpcTableSlice<ToolVaultSearchRow>;
+  inbox_items?: RpcTableSlice<InboxItemSearchRow>;
+  milestones?: RpcTableSlice<MilestoneSearchRow>;
+}
+
+function buildTasksModuleSliceFromRows(
+  taskRows: TaskSearchRow[],
+  tasksTotal: number,
+  activityRows: DailyActivitySearchRow[],
+  activitiesTotal: number,
+  rawQuery: string,
+  sliceLimit: number,
+  sliceOffset: number
+): ModuleSearchSlice {
+  const seenTaskIds = new Set(taskRows.map((t) => t.id));
+  const statusToHubTab = (rawStatus: string) =>
+    isValidTaskHubTab(rawStatus) ? rawStatus : "pending";
+
+  const taskItems: SearchResultItem[] = taskRows.map((row) => ({
+    id: row.id,
+    module: "tasks",
+    kind: "task",
+    title: row.title,
+    snippet: buildSearchSnippet([row.description, row.category], rawQuery),
+    status: row.status,
+    priority: row.priority,
+    date: row.current_scheduled_date,
+    updatedAt: row.updated_at,
+    href: `/tasks?tab=${statusToHubTab(row.status)}&highlight=${row.id}`,
+    meta: {
+      category: row.category,
+    },
+  }));
+
+  const uniqueActivityItems: SearchResultItem[] = activityRows
+    .filter((row) => !row.task_id || !seenTaskIds.has(row.task_id))
+    .map((row) => ({
+      id: row.id,
+      module: "tasks",
+      kind: "daily_activity",
+      title: row.title,
+      snippet: buildSearchSnippet([row.notes], rawQuery),
+      status: row.status,
+      priority: row.priority,
+      date: row.scheduled_date,
+      updatedAt: row.updated_at,
+      href: `/tasks?tab=${statusToHubTab(row.status)}&highlight=${row.id}`,
+      meta: {
+        activityKind: row.activity_kind,
+      },
+    }));
+
+  const combined = [...taskItems, ...uniqueActivityItems].sort((a, b) =>
+    (b.date ?? b.updatedAt).localeCompare(a.date ?? a.updatedAt)
+  );
+
+  const hasMore =
+    sliceOffset + taskRows.length < tasksTotal ||
+    sliceOffset + activityRows.length < activitiesTotal;
+
+  return {
+    items: combined.slice(0, sliceLimit),
+    count: Math.max(tasksTotal, combined.length),
+    hasMore,
+  };
+}
+
+function buildEndNotesModuleSliceFromRows(
+  rows: DailyNoteSearchRow[],
+  total: number,
+  rawQuery: string,
+  sliceOffset: number
+): ModuleSearchSlice {
+  const items: SearchResultItem[] = rows.map((row) => ({
+    id: row.id,
+    module: "end_notes",
+    kind: "daily_note",
+    title: row.title?.trim() || `END Note — ${row.local_date}`,
+    snippet: buildSearchSnippet(
+      [
+        row.overall_summary,
+        row.accomplishments_note,
+        row.learning_note,
+        row.went_well_note,
+        row.challenges_note,
+        row.pending_note,
+        row.unplanned_note,
+        row.tomorrow_note,
+        row.slogan,
+      ],
+      rawQuery
+    ),
+    status: row.lifecycle_status,
+    priority: null,
+    date: row.local_date,
+    updatedAt: row.updated_at,
+    href: `/end-note?tab=eod&date=${row.local_date}`,
+    meta: {
+      mood: row.mood,
+      dayRating: row.day_rating,
+    },
+  }));
+
+  return {
+    items,
+    count: total,
+    hasMore: sliceOffset + rows.length < total,
+  };
+}
+
+function buildLearningModuleSliceFromRows(
+  itemRows: LearningItemSearchRow[],
+  itemsTotal: number,
+  journalRows: LearningJournalSearchRow[],
+  journalTotal: number,
+  vaultRows: ToolVaultSearchRow[],
+  vaultTotal: number,
+  rawQuery: string,
+  sliceLimit: number,
+  sliceOffset: number
+): ModuleSearchSlice {
+  const learningResults: SearchResultItem[] = itemRows.map((row) => ({
+    id: row.id,
+    module: "learning",
+    kind: "learning_item",
+    title: row.title,
+    snippet: buildSearchSnippet(
+      [row.description, row.personal_notes],
+      rawQuery
+    ),
+    status: row.status,
+    priority: row.priority,
+    date: row.target_date ?? row.start_date ?? row.updated_at.slice(0, 10),
+    updatedAt: row.updated_at,
+    href: `/learning?item=${row.id}`,
+  }));
+
+  const journalResults: SearchResultItem[] = journalRows.map((row) => ({
+    id: row.id,
+    module: "learning",
+    kind: "learning_journal_entry",
+    title: row.title?.trim() || `Learning Journal — ${row.entry_date}`,
+    snippet: buildSearchSnippet(
+      [
+        row.content,
+        row.what_learned,
+        row.what_understood,
+        row.key_concepts,
+        row.difficulties,
+        row.practical_experiments,
+        row.questions,
+        row.next_steps,
+      ],
+      rawQuery
+    ),
+    status: null,
+    priority: null,
+    date: row.entry_date,
+    updatedAt: row.updated_at,
+    href: `/learning?item=${row.learning_item_id}`,
+    meta: {
+      learningItemId: row.learning_item_id,
+    },
+  }));
+
+  const vaultResults: SearchResultItem[] = vaultRows.map((row) => ({
+    id: row.id,
+    module: "learning",
+    kind: "tool_vault_item",
+    title: row.name,
+    snippet: buildSearchSnippet(
+      [row.description, row.use_cases, row.url],
+      rawQuery
+    ),
+    status: row.try_status,
+    priority: null,
+    date: row.updated_at.slice(0, 10),
+    updatedAt: row.updated_at,
+    href: `/learning?tab=vault&vault=${row.id}`,
+  }));
+
+  const combined = [...learningResults, ...journalResults, ...vaultResults].sort(
+    (a, b) => b.updatedAt.localeCompare(a.updatedAt)
+  );
+
+  const total = itemsTotal + journalTotal + vaultTotal;
+  const hasMore =
+    sliceOffset + itemRows.length < itemsTotal ||
+    sliceOffset + journalRows.length < journalTotal ||
+    sliceOffset + vaultResults.length < vaultTotal;
+
+  return {
+    items: combined.slice(0, sliceLimit),
+    count: total,
+    hasMore,
+  };
+}
+
+function buildInboxModuleSliceFromRows(
+  rows: InboxItemSearchRow[],
+  total: number,
+  rawQuery: string,
+  sliceOffset: number
+): ModuleSearchSlice {
+  const items: SearchResultItem[] = rows.map((row) => ({
+    id: row.id,
+    module: "inbox",
+    kind: "inbox_item",
+    title: row.title,
+    snippet: buildSearchSnippet([row.content, row.external_url], rawQuery),
+    status: row.status,
+    priority: row.priority,
+    date: row.created_at.slice(0, 10),
+    updatedAt: row.updated_at,
+    href: `/inbox?item=${row.id}`,
+    meta: {
+      suggestedType: row.suggested_type,
+    },
+  }));
+
+  return {
+    items,
+    count: total,
+    hasMore: sliceOffset + rows.length < total,
+  };
+}
+
+function buildMilestonesModuleSliceFromRows(
+  rows: MilestoneSearchRow[],
+  total: number,
+  rawQuery: string,
+  sliceOffset: number
+): ModuleSearchSlice {
+  const items: SearchResultItem[] = rows.map((row) => ({
+    id: row.id,
+    module: "milestones",
+    kind: "milestone",
+    title: row.title,
+    snippet: buildSearchSnippet(
+      [row.description, row.progress_note],
+      rawQuery
+    ),
+    status: row.status,
+    priority: row.priority,
+    date: row.target_date ?? row.updated_at.slice(0, 10),
+    updatedAt: row.updated_at,
+    href: `/milestones?milestone=${row.id}`,
+  }));
+
+  return {
+    items,
+    count: total,
+    hasMore: sliceOffset + rows.length < total,
+  };
+}
+
+function assembleSearchResponse(
+  params: SearchFilterParams,
+  perModuleLimit: number,
+  sliceOffset: number,
+  slices: {
+    tasks: ModuleSearchSlice;
+    endNotes: ModuleSearchSlice;
+    learning: ModuleSearchSlice;
+    inbox: ModuleSearchSlice;
+    milestones: ModuleSearchSlice;
+  }
+): SearchResponse {
+  const { tasks, endNotes, learning, inbox, milestones } = slices;
+  const moduleCounts: Record<SearchableModule, number> = {
+    tasks: tasks.count,
+    end_notes: endNotes.count,
+    learning: learning.count,
+    inbox: inbox.count,
+    milestones: milestones.count,
+  };
+
+  const results: SearchResultItem[] = [
+    ...tasks.items,
+    ...endNotes.items,
+    ...learning.items,
+    ...inbox.items,
+    ...milestones.items,
+  ];
+
+  const totalCount =
+    moduleCounts.tasks +
+    moduleCounts.end_notes +
+    moduleCounts.learning +
+    moduleCounts.inbox +
+    moduleCounts.milestones;
+
+  const hasMore =
+    tasks.hasMore ||
+    endNotes.hasMore ||
+    learning.hasMore ||
+    inbox.hasMore ||
+    milestones.hasMore;
+
+  return {
+    query: params.query,
+    module: params.module,
+    results,
+    totalCount,
+    moduleCounts,
+    hasMore,
+    nextOffset: hasMore ? sliceOffset + perModuleLimit : null,
+  };
+}
+
 /**
  * Executes a scoped, RLS-enforced server-side search across Personal Growth OS modules.
- * Never fetches full tables to the client; every query uses PostgreSQL `ILIKE` + `.range()`.
+ * Prefers the single-round-trip `search_workspace_records` RPC (which matches the 8
+ * `pg_trgm` GIN expression indexes in 1 DB call), falling back seamlessly to per-module
+ * PostgREST `ILIKE` + `.range()` queries if migration 000017 is not yet applied.
  */
 export async function searchWorkspace(
   userId: string,
@@ -743,6 +1065,96 @@ export async function searchWorkspace(
     isAll || params.module === mod;
 
   const emptySlice: ModuleSearchSlice = { items: [], count: 0, hasMore: false };
+
+  const supabase = await createClient();
+  const { data: rpcData, error: rpcError } = await supabase.rpc(
+    "search_workspace_records",
+    {
+      p_pattern: pattern,
+      p_module: params.module,
+      p_status: params.status ?? null,
+      p_date_from: params.dateFrom ?? null,
+      p_date_to: params.dateTo ?? null,
+      p_slice_limit: perModuleLimit,
+      p_slice_offset: sliceOffset,
+    }
+  );
+
+  if (!rpcError && rpcData && typeof rpcData === "object") {
+    const payload = rpcData as SearchWorkspaceRpcPayload;
+    const taskRows = payload.tasks?.rows ?? [];
+    const tasksCount = payload.tasks?.count ?? taskRows.length;
+    const activityRows = payload.daily_activities?.rows ?? [];
+    const activitiesCount = payload.daily_activities?.count ?? activityRows.length;
+
+    const noteRows = payload.daily_notes?.rows ?? [];
+    const notesCount = payload.daily_notes?.count ?? noteRows.length;
+
+    const learningRows = payload.learning_items?.rows ?? [];
+    const learningCount = payload.learning_items?.count ?? learningRows.length;
+    const journalRows = payload.learning_journal_entries?.rows ?? [];
+    const journalCount =
+      payload.learning_journal_entries?.count ?? journalRows.length;
+    const vaultRows = payload.tool_vault_items?.rows ?? [];
+    const vaultCount = payload.tool_vault_items?.count ?? vaultRows.length;
+
+    const inboxRows = payload.inbox_items?.rows ?? [];
+    const inboxCount = payload.inbox_items?.count ?? inboxRows.length;
+
+    const milestoneRows = payload.milestones?.rows ?? [];
+    const milestonesCount = payload.milestones?.count ?? milestoneRows.length;
+
+    return assembleSearchResponse(params, perModuleLimit, sliceOffset, {
+      tasks: shouldSearch("tasks")
+        ? buildTasksModuleSliceFromRows(
+            taskRows,
+            tasksCount,
+            activityRows,
+            activitiesCount,
+            params.query,
+            perModuleLimit,
+            sliceOffset
+          )
+        : emptySlice,
+      endNotes: shouldSearch("end_notes")
+        ? buildEndNotesModuleSliceFromRows(
+            noteRows,
+            notesCount,
+            params.query,
+            sliceOffset
+          )
+        : emptySlice,
+      learning: shouldSearch("learning")
+        ? buildLearningModuleSliceFromRows(
+            learningRows,
+            learningCount,
+            journalRows,
+            journalCount,
+            vaultRows,
+            vaultCount,
+            params.query,
+            perModuleLimit,
+            sliceOffset
+          )
+        : emptySlice,
+      inbox: shouldSearch("inbox")
+        ? buildInboxModuleSliceFromRows(
+            inboxRows,
+            inboxCount,
+            params.query,
+            sliceOffset
+          )
+        : emptySlice,
+      milestones: shouldSearch("milestones")
+        ? buildMilestonesModuleSliceFromRows(
+            milestoneRows,
+            milestonesCount,
+            params.query,
+            sliceOffset
+          )
+        : emptySlice,
+    });
+  }
 
   const [tasks, endNotes, learning, inbox, milestones] = await Promise.all([
     shouldSearch("tasks")
@@ -797,43 +1209,11 @@ export async function searchWorkspace(
       : Promise.resolve(emptySlice),
   ]);
 
-  const moduleCounts: Record<SearchableModule, number> = {
-    tasks: tasks.count,
-    end_notes: endNotes.count,
-    learning: learning.count,
-    inbox: inbox.count,
-    milestones: milestones.count,
-  };
-
-  const results: SearchResultItem[] = [
-    ...tasks.items,
-    ...endNotes.items,
-    ...learning.items,
-    ...inbox.items,
-    ...milestones.items,
-  ];
-
-  const totalCount =
-    moduleCounts.tasks +
-    moduleCounts.end_notes +
-    moduleCounts.learning +
-    moduleCounts.inbox +
-    moduleCounts.milestones;
-
-  const hasMore =
-    tasks.hasMore ||
-    endNotes.hasMore ||
-    learning.hasMore ||
-    inbox.hasMore ||
-    milestones.hasMore;
-
-  return {
-    query: params.query,
-    module: params.module,
-    results,
-    totalCount,
-    moduleCounts,
-    hasMore,
-    nextOffset: hasMore ? sliceOffset + perModuleLimit : null,
-  };
+  return assembleSearchResponse(params, perModuleLimit, sliceOffset, {
+    tasks,
+    endNotes,
+    learning,
+    inbox,
+    milestones,
+  });
 }

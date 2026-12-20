@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAuthenticatedUser } from "@/lib/services/auth.service";
 import {
+  invalidateCachedAvatarUrl,
   PRIVATE_AVATAR_BUCKET,
   resolveProfileAvatarUrl,
 } from "@/lib/services/profile.service";
@@ -159,8 +160,9 @@ export async function uploadProfileAvatarAction(
   }
 
   await syncProfilesTableIfPresent(user.id, { avatar_url: storagePath });
+  invalidateCachedAvatarUrl(oldAvatarPath, user.id);
 
-  const signedUrl = await resolveProfileAvatarUrl(storagePath);
+  const signedUrl = await resolveProfileAvatarUrl(storagePath, user.id);
   revalidatePath("/", "layout");
 
   return { success: true, data: { avatarUrl: signedUrl } };
@@ -188,6 +190,7 @@ export async function removeProfileAvatarAction(): Promise<ProfileActionResult> 
   }
 
   await syncProfilesTableIfPresent(user.id, { avatar_url: null });
+  invalidateCachedAvatarUrl(oldAvatarPath, user.id);
   revalidatePath("/", "layout");
   return { success: true };
 }

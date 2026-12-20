@@ -1,12 +1,15 @@
+import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { getSupabaseEnv } from "@/lib/env";
 
 /**
- * Creates a Supabase client for Server Components, Server Actions, and Route Handlers.
- * Reads and updates auth cookies via Next.js `cookies()`.
+ * Creates a per-request memoized Supabase client for Server Components,
+ * Server Actions, and Route Handlers.
+ * Wrapping with `React.cache()` ensures all layouts, pages, and services in the
+ * same server render pass reuse a single cookie store and client instance.
  */
-export async function createClient() {
+export const createClient = cache(async () => {
   const { NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY } =
     getSupabaseEnv();
   const cookieStore = await cookies();
@@ -32,4 +35,4 @@ export async function createClient() {
       },
     }
   );
-}
+});

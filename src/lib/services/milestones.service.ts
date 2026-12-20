@@ -185,14 +185,16 @@ export async function getMilestonesWorkspaceSeed(
       .order("updated_at", { ascending: false }),
     supabase
       .from("domains")
-      .select("*")
+      .select("id, user_id, name, description, sort_order, created_at, updated_at")
       .eq("user_id", userId)
       .is("archived_at", null)
       .order("sort_order", { ascending: true })
       .order("name", { ascending: true }),
     supabase
       .from("categories")
-      .select("*")
+      .select(
+        "id, user_id, domain_id, parent_category_id, name, description, sort_order, created_at, updated_at"
+      )
       .eq("user_id", userId)
       .is("archived_at", null)
       .order("sort_order", { ascending: true })

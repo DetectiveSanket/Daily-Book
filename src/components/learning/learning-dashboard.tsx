@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   BookOpen,
   Calendar,
@@ -60,19 +61,51 @@ import type {
   LearningStatus,
   LearningWorkspaceSeed,
 } from "@/types/learning";
-import { DomainsCategoriesManager } from "./domains-categories-manager";
 import {
   getPriorityMeta,
   getStatusMeta,
   LEARNING_PRIORITY_OPTIONS,
   LEARNING_STATUS_OPTIONS,
 } from "./learning-constants";
-import { LearningItemDetailDialog } from "./learning-item-detail-dialog";
-import { LearningItemDialog } from "./learning-item-dialog";
-import { LearningProgressPanel } from "./learning-progress-panel";
-import { ToolVaultDialog } from "./tool-vault-dialog";
-import { ToolVaultTab } from "./tool-vault-tab";
 import type { ToolVaultItemRecord } from "@/types/tool-vault";
+
+const learningTabFallback = () => (
+  <div className="h-72 w-full animate-pulse rounded-xl bg-muted/40" />
+);
+
+const DomainsCategoriesManager = dynamic(
+  () =>
+    import("./domains-categories-manager").then(
+      (mod) => mod.DomainsCategoriesManager
+    ),
+  { loading: learningTabFallback }
+);
+const LearningProgressPanel = dynamic(
+  () =>
+    import("./learning-progress-panel").then(
+      (mod) => mod.LearningProgressPanel
+    ),
+  { loading: learningTabFallback }
+);
+const ToolVaultTab = dynamic(
+  () => import("./tool-vault-tab").then((mod) => mod.ToolVaultTab),
+  { loading: learningTabFallback }
+);
+const ToolVaultDialog = dynamic(
+  () => import("./tool-vault-dialog").then((mod) => mod.ToolVaultDialog),
+  { ssr: false }
+);
+const LearningItemDialog = dynamic(
+  () => import("./learning-item-dialog").then((mod) => mod.LearningItemDialog),
+  { ssr: false }
+);
+const LearningItemDetailDialog = dynamic(
+  () =>
+    import("./learning-item-detail-dialog").then(
+      (mod) => mod.LearningItemDetailDialog
+    ),
+  { ssr: false }
+);
 
 type LearningTab = "topics" | "vault" | "domains" | "progress";
 type ViewMode = "grid" | "grouped";
@@ -1130,85 +1163,91 @@ export function LearningDashboard({
       </Tabs>
 
       {/* Quick Save Tool / Resource Dialog from Header */}
-      <ToolVaultDialog
-        key={`header-vault-${vaultDialogOpen}`}
-        open={vaultDialogOpen}
-        domains={domains}
-        categories={categories}
-        onOpenChange={setVaultDialogOpen}
-        onSaved={(saved) => {
-          setToolVaultItems((prev) => [saved, ...prev]);
-          setActiveTab("vault");
-          window.history.replaceState(null, "", "/learning?tab=vault");
-        }}
-      />
+      {vaultDialogOpen && (
+        <ToolVaultDialog
+          key={`header-vault-${vaultDialogOpen}`}
+          open={vaultDialogOpen}
+          domains={domains}
+          categories={categories}
+          onOpenChange={setVaultDialogOpen}
+          onSaved={(saved) => {
+            setToolVaultItems((prev) => [saved, ...prev]);
+            setActiveTab("vault");
+            window.history.replaceState(null, "", "/learning?tab=vault");
+          }}
+        />
+      )}
 
       {/* Create Topic Dialog */}
-      <LearningItemDialog
-        open={createDialogOpen}
-        onOpenChange={setCreateDialogOpen}
-        domains={domains}
-        categories={categories}
-        defaultDomainId={
-          domainFilter !== "all" && domainFilter !== "unassigned"
-            ? domainFilter
-            : null
-        }
-        defaultCategoryId={categoryFilter !== "all" ? categoryFilter : null}
-        onCreated={(created) => setItems((prev) => [created, ...prev])}
-        onDomainsSeeded={(newDomains, newCategories) => {
-          setDomains((prev) => [...prev, ...newDomains]);
-          setCategories((prev) => [...prev, ...newCategories]);
-        }}
-      />
+      {createDialogOpen && (
+        <LearningItemDialog
+          open={createDialogOpen}
+          onOpenChange={setCreateDialogOpen}
+          domains={domains}
+          categories={categories}
+          defaultDomainId={
+            domainFilter !== "all" && domainFilter !== "unassigned"
+              ? domainFilter
+              : null
+          }
+          defaultCategoryId={categoryFilter !== "all" ? categoryFilter : null}
+          onCreated={(created) => setItems((prev) => [created, ...prev])}
+          onDomainsSeeded={(newDomains, newCategories) => {
+            setDomains((prev) => [...prev, ...newDomains]);
+            setCategories((prev) => [...prev, ...newCategories]);
+          }}
+        />
+      )}
 
       {/* Topic Workspace Detail Dialog */}
-      <LearningItemDetailDialog
-        key={selectedItem?.id ?? "none"}
-        item={selectedItem}
-        todayDate={seed.todayDate}
-        domains={domains}
-        categories={categories}
-        journalEntries={journalEntries}
-        references={references}
-        onClose={() => setSelectedItemId(null)}
-        onItemUpdated={(updated) =>
-          setItems((prev) =>
-            prev.map((i) => (i.id === updated.id ? updated : i))
-          )
-        }
-        onItemDeleted={(deletedId) => {
-          setItems((prev) => prev.filter((i) => i.id !== deletedId));
-          setJournalEntries((prev) =>
-            prev.filter((e) => e.learningItemId !== deletedId)
-          );
-          setReferences((prev) =>
-            prev.filter((r) => r.learningItemId !== deletedId)
-          );
-        }}
-        onJournalSaved={(saved) =>
-          setJournalEntries((prev) => {
-            const exists = prev.some((e) => e.id === saved.id);
-            return exists
-              ? prev.map((e) => (e.id === saved.id ? saved : e))
-              : [saved, ...prev];
-          })
-        }
-        onJournalDeleted={(entryId) =>
-          setJournalEntries((prev) => prev.filter((e) => e.id !== entryId))
-        }
-        onReferenceSaved={(saved) =>
-          setReferences((prev) => {
-            const exists = prev.some((r) => r.id === saved.id);
-            return exists
-              ? prev.map((r) => (r.id === saved.id ? saved : r))
-              : [saved, ...prev];
-          })
-        }
-        onReferenceDeleted={(refId) =>
-          setReferences((prev) => prev.filter((r) => r.id !== refId))
-        }
-      />
+      {selectedItem && (
+        <LearningItemDetailDialog
+          key={selectedItem.id}
+          item={selectedItem}
+          todayDate={seed.todayDate}
+          domains={domains}
+          categories={categories}
+          journalEntries={journalEntries}
+          references={references}
+          onClose={() => setSelectedItemId(null)}
+          onItemUpdated={(updated) =>
+            setItems((prev) =>
+              prev.map((i) => (i.id === updated.id ? updated : i))
+            )
+          }
+          onItemDeleted={(deletedId) => {
+            setItems((prev) => prev.filter((i) => i.id !== deletedId));
+            setJournalEntries((prev) =>
+              prev.filter((e) => e.learningItemId !== deletedId)
+            );
+            setReferences((prev) =>
+              prev.filter((r) => r.learningItemId !== deletedId)
+            );
+          }}
+          onJournalSaved={(saved) =>
+            setJournalEntries((prev) => {
+              const exists = prev.some((e) => e.id === saved.id);
+              return exists
+                ? prev.map((e) => (e.id === saved.id ? saved : e))
+                : [saved, ...prev];
+            })
+          }
+          onJournalDeleted={(entryId) =>
+            setJournalEntries((prev) => prev.filter((e) => e.id !== entryId))
+          }
+          onReferenceSaved={(saved) =>
+            setReferences((prev) => {
+              const exists = prev.some((r) => r.id === saved.id);
+              return exists
+                ? prev.map((r) => (r.id === saved.id ? saved : r))
+                : [saved, ...prev];
+            })
+          }
+          onReferenceDeleted={(refId) =>
+            setReferences((prev) => prev.filter((r) => r.id !== refId))
+          }
+        />
+      )}
     </div>
   );
 }

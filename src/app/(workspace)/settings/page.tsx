@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { ShieldCheck } from "lucide-react";
 import { BackupExportSection } from "@/components/settings/backup-export-section";
+import { NotificationSettingsSection } from "@/components/settings/notification-settings-section";
 import { ProfileEditorCard } from "@/components/settings/profile-editor-card";
 import { SignOutButton } from "@/components/settings/sign-out-button";
 import { Separator } from "@/components/ui/separator";
@@ -15,6 +16,10 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAuthenticatedUser } from "@/lib/services/auth.service";
+import {
+  getNotificationSystemStatus,
+  getUserNotificationPreferences,
+} from "@/lib/services/notifications.service";
 import { resolveUserProfileSummary } from "@/lib/services/profile.service";
 
 export const metadata: Metadata = {
@@ -24,7 +29,11 @@ export const metadata: Metadata = {
 async function AccountProfileContent() {
   await connection();
   const user = await requireAuthenticatedUser("/login");
-  const summary = await resolveUserProfileSummary(user);
+  const [summary, notificationPreferences] = await Promise.all([
+    resolveUserProfileSummary(user),
+    getUserNotificationPreferences(user),
+  ]);
+  const notificationSystemStatus = getNotificationSystemStatus();
   const isEmailVerified = Boolean(user.email_confirmed_at);
   const lastBackupAt =
     typeof user.user_metadata?.last_backup_at === "string"
@@ -96,6 +105,14 @@ async function AccountProfileContent() {
           </CardContent>
         </Card>
       </div>
+
+      <Separator />
+
+      <NotificationSettingsSection
+        initialPreferences={notificationPreferences}
+        systemStatus={notificationSystemStatus}
+        timezone={summary.timezone}
+      />
 
       <Separator />
 

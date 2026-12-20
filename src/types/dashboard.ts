@@ -76,6 +76,7 @@ export interface HomeDashboardSeed {
   quickTips: string[];
   inboxSummary?: InboxSummarySeed;
   tomorrowsFocus?: HomeTomorrowsFocusSummary;
+  domains?: Array<{ id: string; name: string }>;
 }
 
 export interface HomeDashboardRepository {

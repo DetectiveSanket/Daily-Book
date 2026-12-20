@@ -301,11 +301,11 @@ export function ActivityItemRow({
                 variant="ghost"
                 size="xs"
                 onClick={() => onPostponeClick(activity)}
-                title="Move to tomorrow or another date"
-                className="h-8 sm:h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                title="Move to Tomorrow's Focus, Learning, Milestone, Inbox, or another date"
+                className="h-8 sm:h-7 gap-1 px-2 text-xs text-primary hover:bg-primary/10 hover:text-primary"
               >
                 <CalendarArrowUp className="h-3.5 w-3.5" />
-                <span>Move</span>
+                <span>Move / Route</span>
               </Button>
             )}
 
