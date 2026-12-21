@@ -636,7 +636,6 @@ export async function getEndNoteWorkspaceSeed(
       persistenceError,
       note: null,
       activities: [],
-      allActivities: [],
       attachments: [],
       summaries: [],
       recurrenceRules: [],
@@ -679,11 +678,13 @@ export async function getEndNoteWorkspaceSeed(
       ? listRecurrenceRulesForUser(userId)
       : Promise.resolve(initialRules);
 
-  // Stage 2: Parallel workspace fetch with embedded `tasks(...)` metadata join
+  // Stage 2: Parallel workspace fetch — full columns ONLY for the selected
+  // note's activities, and lightweight 3-column tuples for historical counts
   const [
     attachmentsRes,
     allNotesRes,
-    allActivitiesRes,
+    noteActivitiesRes,
+    activityCountsRes,
     allAttachmentsRes,
     recurrenceRules,
     domainsRes,
@@ -713,11 +714,17 @@ export async function getEndNoteWorkspaceSeed(
         "id, daily_note_id, task_id, recurrence_rule_id, occurrence_key, carried_from_activity_id, title, notes, activity_kind, section_key, scheduled_date, priority, status, is_focus, sort_order, completed_at, created_at, updated_at, tasks (original_scheduled_date, postponement_count)"
       )
       .eq("user_id", userId)
+      .eq("daily_note_id", note.id)
+      .is("archived_at", null)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("daily_activities")
+      .select("daily_note_id, activity_kind, status")
+      .eq("user_id", userId)
       .is("archived_at", null)
       .order("scheduled_date", { ascending: false })
-      .order("sort_order", { ascending: true })
-      .order("created_at", { ascending: false })
-      .limit(500),
+      .limit(1000),
     supabase
       .from("attachments")
       .select("owner_record_id")
@@ -733,9 +740,9 @@ export async function getEndNoteWorkspaceSeed(
       .order("sort_order", { ascending: true }),
   ]);
 
-  const rawAllActivities = (allActivitiesRes.data ?? []) as DailyActivityRow[];
+  const rawNoteActivities = (noteActivitiesRes.data ?? []) as DailyActivityRow[];
 
-  const allActivities: DailyActivityRecord[] = rawAllActivities.map((row) => {
+  const activities: DailyActivityRecord[] = rawNoteActivities.map((row) => {
     const taskMeta = extractJoinedTaskMeta(row.tasks);
     return {
       id: row.id,
@@ -765,8 +772,6 @@ export async function getEndNoteWorkspaceSeed(
       postponementCount: Number(taskMeta?.postponement_count ?? 0),
     };
   });
-
-  const activities = allActivities.filter((a) => a.dailyNoteId === note.id);
 
   const rawAttachments = (attachmentsRes.data ?? []) as AttachmentRow[];
   const signedMap = await resolvePrivateStorageSignedUrls(
@@ -804,7 +809,7 @@ export async function getEndNoteWorkspaceSeed(
     }
   >();
 
-  for (const act of (allActivitiesRes.data ?? []) as Array<{
+  for (const act of (activityCountsRes.data ?? []) as Array<{
     daily_note_id: string;
     activity_kind: ActivityKind;
     status: ActivityStatus;
@@ -892,7 +897,6 @@ export async function getEndNoteWorkspaceSeed(
     persistenceReady: true,
     note,
     activities,
-    allActivities,
     attachments,
     summaries,
     recurrenceRules,

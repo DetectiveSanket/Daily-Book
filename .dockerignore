@@ -1,0 +1,30 @@
+# Dependencies & build outputs
+node_modules
+.next
+out
+build
+coverage
+
+# Git & local caches
+.git
+.gitignore
+.vercel
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Environment secrets (inject at runtime on VPS / Docker)
+.env
+.env.*
+!.env.example
+
+# Non-runtime project directories
+docs
+tests
+supabase
+.github
+personal-growth-os-updated
+*.md
+!AGENTS.md

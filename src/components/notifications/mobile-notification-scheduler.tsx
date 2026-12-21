@@ -56,8 +56,8 @@ export async function triggerBrowserOrPwaNotification(params: {
       if (reg) {
         await reg.showNotification(params.title, {
           body: params.body,
-          icon: "/app logo.jpeg",
-          badge: "/app logo.jpeg",
+          icon: "/icon-192.png",
+          badge: "/icon-192.png",
           tag: params.tag ?? "pgos-reminder",
           data: { url: params.url },
         });
@@ -67,7 +67,7 @@ export async function triggerBrowserOrPwaNotification(params: {
 
     const notif = new Notification(params.title, {
       body: params.body,
-      icon: "/app logo.jpeg",
+      icon: "/icon-192.png",
       tag: params.tag ?? "pgos-reminder",
     });
     notif.onclick = () => {

@@ -25,6 +25,7 @@ export function DesktopSidebar({ user }: { user: WorkspaceUserSummary }) {
       <Link
         key={item.href}
         href={item.href}
+        prefetch={isActive ? false : item.prefetch}
         className={cn(
           "flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors",
           isActive
@@ -56,6 +57,7 @@ export function DesktopSidebar({ user }: { user: WorkspaceUserSummary }) {
       <div className="flex h-16 items-center gap-2.5 px-5 border-b border-sidebar-border">
         <Link
           href="/home"
+          prefetch={pathname === "/home" ? false : undefined}
           className="flex items-center gap-2.5 font-semibold tracking-tight"
         >
           <AppLogo size={32} />

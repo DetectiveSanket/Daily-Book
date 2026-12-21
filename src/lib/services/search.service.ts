@@ -209,60 +209,15 @@ async function searchTasksModule(
   const taskRows = (tasksRes.data ?? []) as TaskSearchRow[];
   const activityRows = (activitiesRes.data ?? []) as DailyActivitySearchRow[];
 
-  const seenTaskIds = new Set(taskRows.map((t) => t.id));
-
-  const statusToHubTab = (rawStatus: string) =>
-    isValidTaskHubTab(rawStatus) ? rawStatus : "pending";
-
-  const taskItems: SearchResultItem[] = taskRows.map((row) => ({
-    id: row.id,
-    module: "tasks",
-    kind: "task",
-    title: row.title,
-    snippet: buildSearchSnippet([row.description, row.category], rawQuery),
-    status: row.status,
-    priority: row.priority,
-    date: row.current_scheduled_date,
-    updatedAt: row.updated_at,
-    href: `/tasks?tab=${statusToHubTab(row.status)}&highlight=${row.id}`,
-    meta: {
-      category: row.category,
-    },
-  }));
-
-  const uniqueActivityItems: SearchResultItem[] = activityRows
-    .filter((row) => !row.task_id || !seenTaskIds.has(row.task_id))
-    .map((row) => ({
-      id: row.id,
-      module: "tasks",
-      kind: "daily_activity",
-      title: row.title,
-      snippet: buildSearchSnippet([row.notes], rawQuery),
-      status: row.status,
-      priority: row.priority,
-      date: row.scheduled_date,
-      updatedAt: row.updated_at,
-      href: `/tasks?tab=${statusToHubTab(row.status)}&highlight=${row.id}`,
-      meta: {
-        activityKind: row.activity_kind,
-      },
-    }));
-
-  const combined = [...taskItems, ...uniqueActivityItems].sort((a, b) =>
-    (b.date ?? b.updatedAt).localeCompare(a.date ?? a.updatedAt)
+  return buildTasksModuleSliceFromRows(
+    taskRows,
+    tasksRes.count ?? taskRows.length,
+    activityRows,
+    activitiesRes.count ?? activityRows.length,
+    rawQuery,
+    sliceLimit,
+    sliceOffset
   );
-
-  const tasksTotal = tasksRes.count ?? taskRows.length;
-  const activitiesTotal = activitiesRes.count ?? activityRows.length;
-  const hasMore =
-    sliceOffset + taskRows.length < tasksTotal ||
-    sliceOffset + activityRows.length < activitiesTotal;
-
-  return {
-    items: combined.slice(0, sliceLimit),
-    count: Math.max(tasksTotal, combined.length),
-    hasMore,
-  };
 }
 
 async function searchEndNotesModule(
@@ -316,43 +271,12 @@ async function searchEndNotesModule(
   }
 
   const rows = (data ?? []) as DailyNoteSearchRow[];
-  const total = count ?? rows.length;
-
-  const items: SearchResultItem[] = rows.map((row) => ({
-    id: row.id,
-    module: "end_notes",
-    kind: "daily_note",
-    title: row.title?.trim() || `END Note — ${row.local_date}`,
-    snippet: buildSearchSnippet(
-      [
-        row.overall_summary,
-        row.accomplishments_note,
-        row.learning_note,
-        row.went_well_note,
-        row.challenges_note,
-        row.pending_note,
-        row.unplanned_note,
-        row.tomorrow_note,
-        row.slogan,
-      ],
-      rawQuery
-    ),
-    status: row.lifecycle_status,
-    priority: null,
-    date: row.local_date,
-    updatedAt: row.updated_at,
-    href: `/end-note?tab=eod&date=${row.local_date}`,
-    meta: {
-      mood: row.mood,
-      dayRating: row.day_rating,
-    },
-  }));
-
-  return {
-    items,
-    count: total,
-    hasMore: sliceOffset + rows.length < total,
-  };
+  return buildEndNotesModuleSliceFromRows(
+    rows,
+    count ?? rows.length,
+    rawQuery,
+    sliceOffset
+  );
 }
 
 async function searchLearningModule(
@@ -466,7 +390,7 @@ async function searchLearningModule(
     );
   }
 
-  let vaultResults: SearchResultItem[] = [];
+  let vaultRows: ToolVaultSearchRow[] = [];
   let vaultTotal = 0;
 
   if (vaultRes.error && isMissingToolVaultTableError(vaultRes.error)) {
@@ -481,104 +405,38 @@ async function searchLearningModule(
         .includes(qLower)
     );
     vaultTotal = matched.length;
-    vaultResults = matched
+    vaultRows = matched
       .slice(sliceOffset, sliceOffset + sliceLimit)
       .map((item) => ({
         id: item.id,
-        module: "learning",
-        kind: "tool_vault_item",
-        title: item.name,
-        snippet: buildSearchSnippet(
-          [item.description, item.useCases, item.url],
-          rawQuery
-        ),
-        status: item.tryStatus,
-        priority: null,
-        date: item.updatedAt.slice(0, 10),
-        updatedAt: item.updatedAt,
-        href: `/learning?tab=vault&vault=${item.id}`,
+        name: item.name,
+        description: item.description,
+        resource_kind: item.resourceKind,
+        url: item.url,
+        use_cases: item.useCases,
+        discovered_from: item.discoveredFrom,
+        try_status: item.tryStatus,
+        updated_at: item.updatedAt,
       }));
   } else if (!vaultRes.error) {
-    const vaultRows = (vaultRes.data ?? []) as ToolVaultSearchRow[];
+    vaultRows = (vaultRes.data ?? []) as ToolVaultSearchRow[];
     vaultTotal = vaultRes.count ?? vaultRows.length;
-    vaultResults = vaultRows.map((row) => ({
-      id: row.id,
-      module: "learning",
-      kind: "tool_vault_item",
-      title: row.name,
-      snippet: buildSearchSnippet(
-        [row.description, row.use_cases, row.url],
-        rawQuery
-      ),
-      status: row.try_status,
-      priority: null,
-      date: row.updated_at.slice(0, 10),
-      updatedAt: row.updated_at,
-      href: `/learning?tab=vault&vault=${row.id}`,
-    }));
   }
 
   const itemRows = (itemsRes.data ?? []) as LearningItemSearchRow[];
   const journalRows = (journalRes.data ?? []) as LearningJournalSearchRow[];
 
-  const learningResults: SearchResultItem[] = itemRows.map((row) => ({
-    id: row.id,
-    module: "learning",
-    kind: "learning_item",
-    title: row.title,
-    snippet: buildSearchSnippet([row.description, row.personal_notes], rawQuery),
-    status: row.status,
-    priority: row.priority,
-    date: row.target_date ?? row.start_date ?? row.updated_at.slice(0, 10),
-    updatedAt: row.updated_at,
-    href: `/learning?item=${row.id}`,
-  }));
-
-  const journalResults: SearchResultItem[] = journalRows.map((row) => ({
-    id: row.id,
-    module: "learning",
-    kind: "learning_journal_entry",
-    title: row.title?.trim() || `Learning Journal — ${row.entry_date}`,
-    snippet: buildSearchSnippet(
-      [
-        row.content,
-        row.what_learned,
-        row.what_understood,
-        row.key_concepts,
-        row.difficulties,
-        row.practical_experiments,
-        row.questions,
-        row.next_steps,
-      ],
-      rawQuery
-    ),
-    status: null,
-    priority: null,
-    date: row.entry_date,
-    updatedAt: row.updated_at,
-    href: `/learning?item=${row.learning_item_id}`,
-    meta: {
-      learningItemId: row.learning_item_id,
-    },
-  }));
-
-  const combined = [...learningResults, ...journalResults, ...vaultResults].sort(
-    (a, b) => b.updatedAt.localeCompare(a.updatedAt)
+  return buildLearningModuleSliceFromRows(
+    itemRows,
+    itemsRes.count ?? itemRows.length,
+    journalRows,
+    journalRes.count ?? journalRows.length,
+    vaultRows,
+    vaultTotal,
+    rawQuery,
+    sliceLimit,
+    sliceOffset
   );
-
-  const itemsTotal = itemsRes.count ?? itemRows.length;
-  const journalTotal = journalRes.count ?? journalRows.length;
-  const total = itemsTotal + journalTotal + vaultTotal;
-  const hasMore =
-    sliceOffset + itemRows.length < itemsTotal ||
-    sliceOffset + journalRows.length < journalTotal ||
-    sliceOffset + vaultResults.length < vaultTotal;
-
-  return {
-    items: combined.slice(0, sliceLimit),
-    count: total,
-    hasMore,
-  };
 }
 
 async function searchInboxModule(
@@ -626,29 +484,12 @@ async function searchInboxModule(
   }
 
   const rows = (data ?? []) as InboxItemSearchRow[];
-  const total = count ?? rows.length;
-
-  const items: SearchResultItem[] = rows.map((row) => ({
-    id: row.id,
-    module: "inbox",
-    kind: "inbox_item",
-    title: row.title,
-    snippet: buildSearchSnippet([row.content, row.external_url], rawQuery),
-    status: row.status,
-    priority: row.priority,
-    date: row.created_at.slice(0, 10),
-    updatedAt: row.updated_at,
-    href: `/inbox?item=${row.id}`,
-    meta: {
-      suggestedType: row.suggested_type,
-    },
-  }));
-
-  return {
-    items,
-    count: total,
-    hasMore: sliceOffset + rows.length < total,
-  };
+  return buildInboxModuleSliceFromRows(
+    rows,
+    count ?? rows.length,
+    rawQuery,
+    sliceOffset
+  );
 }
 
 async function searchMilestonesModule(
@@ -691,26 +532,12 @@ async function searchMilestonesModule(
   }
 
   const rows = (data ?? []) as MilestoneSearchRow[];
-  const total = count ?? rows.length;
-
-  const items: SearchResultItem[] = rows.map((row) => ({
-    id: row.id,
-    module: "milestones",
-    kind: "milestone",
-    title: row.title,
-    snippet: buildSearchSnippet([row.description, row.progress_note], rawQuery),
-    status: row.status,
-    priority: row.priority,
-    date: row.target_date ?? row.updated_at.slice(0, 10),
-    updatedAt: row.updated_at,
-    href: `/milestones?milestone=${row.id}`,
-  }));
-
-  return {
-    items,
-    count: total,
-    hasMore: sliceOffset + rows.length < total,
-  };
+  return buildMilestonesModuleSliceFromRows(
+    rows,
+    count ?? rows.length,
+    rawQuery,
+    sliceOffset
+  );
 }
 
 interface RpcTableSlice<T> {

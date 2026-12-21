@@ -16,7 +16,11 @@ import {
   resolveNotificationPreferences,
 } from "@/lib/utils/notifications";
 import { notificationSlotKeySchema } from "@/lib/validations/notifications";
-import type { NotificationSlotKey } from "@/types/notifications";
+import {
+  NOTIFICATION_SLOT_KEYS,
+  type NotificationPreferences,
+  type NotificationSlotKey,
+} from "@/types/notifications";
 
 function verifyCronSecret(request: NextRequest): boolean {
   const configuredSecret = process.env.CRON_SECRET?.trim();
@@ -142,8 +146,45 @@ async function handleCronDispatch(request: NextRequest) {
     const users = usersPage?.users ?? [];
     if (users.length === 0) break;
 
-    // Fetch profiles batch for display_name & timezone
-    const userIds = users.map((u) => u.id);
+    const candidateKeys = targetSlot ? [targetSlot] : NOTIFICATION_SLOT_KEYS;
+    const eligibleUsers: Array<{
+      user: (typeof users)[number];
+      prefs: NotificationPreferences;
+      recipientEmail: string;
+    }> = [];
+
+    for (const user of users) {
+      processedUsers += 1;
+      const prefs = resolveNotificationPreferences(
+        user.user_metadata?.notification_preferences,
+        user.email ?? "",
+        envAppUrl
+      );
+      const recipientEmail = (prefs.recipientEmail || user.email || "").trim();
+      const hasEnabledCandidateSlot = candidateKeys.some(
+        (key) => prefs.slots[key].enabled
+      );
+
+      if (
+        !recipientEmail ||
+        !recipientEmail.includes("@") ||
+        (!force && (!prefs.emailEnabled || !hasEnabledCandidateSlot))
+      ) {
+        skippedCount += 1;
+        continue;
+      }
+
+      eligibleUsers.push({ user, prefs, recipientEmail });
+    }
+
+    if (eligibleUsers.length === 0) {
+      if (users.length < perPage) break;
+      page += 1;
+      continue;
+    }
+
+    // Fetch profiles batch only for users eligible for email delivery
+    const userIds = eligibleUsers.map(({ user }) => user.id);
     const { data: profilesData } = await adminSupabase
       .from("profiles")
       .select("id, display_name, timezone")
@@ -161,8 +202,9 @@ async function handleCronDispatch(request: NextRequest) {
       profileMap.set(p.id, p);
     }
 
-    for (const user of users) {
-      processedUsers += 1;
+    for (const entry of eligibleUsers) {
+      const { user, recipientEmail } = entry;
+      let { prefs } = entry;
       const profile = profileMap.get(user.id);
       const timezone =
         profile?.timezone?.trim() ||
@@ -178,18 +220,6 @@ async function handleCronDispatch(request: NextRequest) {
           : "") ||
         user.email?.split("@")[0] ||
         "Friend";
-
-      let prefs = resolveNotificationPreferences(
-        user.user_metadata?.notification_preferences,
-        user.email ?? "",
-        envAppUrl
-      );
-
-      const recipientEmail = (prefs.recipientEmail || user.email || "").trim();
-      if (!recipientEmail || !recipientEmail.includes("@")) {
-        skippedCount += 1;
-        continue;
-      }
 
       const evaluation = evaluateDueNotificationSlots({
         prefs,

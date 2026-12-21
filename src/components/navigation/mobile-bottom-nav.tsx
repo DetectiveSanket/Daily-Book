@@ -101,6 +101,7 @@ export function MobileBottomNav() {
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={isActive ? false : item.prefetch}
                   role="menuitem"
                   onClick={() => setMenuOpen(false)}
                   className={cn(

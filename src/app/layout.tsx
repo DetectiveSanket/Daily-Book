@@ -18,8 +18,8 @@ export const metadata: Metadata = {
   description:
     "Mobile-first personal productivity, daily journaling, learning, and self-improvement workspace.",
   icons: {
-    icon: "/app logo.jpeg",
-    apple: "/app logo.jpeg",
+    icon: "/icon-192.png",
+    apple: "/icon-192.png",
   },
 };
 

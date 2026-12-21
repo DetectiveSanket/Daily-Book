@@ -14,6 +14,7 @@ export interface NavItemConfig {
     | "file-text"
     | "settings";
   description?: string;
+  prefetch?: boolean;
 }
 
 export const WORKSPACE_NAV_ITEMS: NavItemConfig[] = [
@@ -64,6 +65,7 @@ export const WORKSPACE_NAV_ITEMS: NavItemConfig[] = [
     href: "/aim-of-year",
     icon: "compass",
     description: "Annual vision, targets, and 90-day sprints",
+    prefetch: false,
   },
 ];
 
@@ -73,12 +75,14 @@ export const INSIGHTS_NAV_ITEMS: NavItemConfig[] = [
     href: "/analytics",
     icon: "bar-chart-3",
     description: "Daily, weekly, and monthly trends",
+    prefetch: false,
   },
   {
     title: "Reports",
     href: "/reports",
     icon: "file-text",
     description: "Readable periodic reviews and exports",
+    prefetch: false,
   },
 ];
 
@@ -93,5 +97,6 @@ export const SECONDARY_NAV_ITEMS: NavItemConfig[] = [
     href: "/settings",
     icon: "settings",
     description: "Timezone, theme, and account preferences",
+    prefetch: false,
   },
 ];

@@ -2,8 +2,13 @@ name: Scheduled Daily Email Notifications
 
 on:
   schedule:
-    # Fires at :00 and :30 UTC (covers 10:00 AM IST = 04:30 UTC, 5:00 PM IST = 11:30 UTC, 9:00 PM IST = 15:30 UTC, plus custom times)
-    - cron: "0,30 * * * *"
+    # Active waking hours window: 00:00–18:30 UTC = 05:30 AM – 12:00 AM (Midnight) IST.
+    # Covers 10:00 AM IST (04:30 UTC), 5:00 PM IST (11:30 UTC), 9:00 PM IST (15:30 UTC), and custom daytime/evening slots,
+    # while skipping 10 idle overnight runs (12:30 AM – 05:00 AM IST) to save ~300+ GitHub Actions/Vercel/Supabase runs per month.
+    #
+    # VPS Crontab Alternative (0 GitHub Actions minutes — disable this workflow if running directly on your VPS):
+    # 0,30 * * * * curl -fsS -X POST "http://127.0.0.1:3000/api/cron/notifications" -H "Authorization: Bearer YOUR_CRON_SECRET" >/dev/null
+    - cron: "0,30 0-18 * * *"
   workflow_dispatch:
     inputs:
       slot:

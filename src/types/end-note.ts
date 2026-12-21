@@ -142,7 +142,6 @@ export interface EndNoteWorkspaceSeed {
   persistenceError?: string;
   note: DailyNoteRecord | null;
   activities: DailyActivityRecord[];
-  allActivities: DailyActivityRecord[];
   attachments: EndNoteAttachment[];
   summaries: DailyNoteSummaryItem[];
   recurrenceRules: RecurrenceRuleRecord[];

@@ -17,12 +17,14 @@ export function AppLogo({
       )}
     >
       <Image
-        src="/app logo.jpeg"
+        src="/app-logo-72.webp"
         alt="Personal Growth OS logo"
-        fill
-        sizes={`${size}px`}
-        className="object-cover"
-        priority
+        width={size}
+        height={size}
+        unoptimized
+        loading="eager"
+        decoding="async"
+        className="h-full w-full object-cover"
       />
     </span>
   );
